@@ -9,7 +9,8 @@ import { NextResponse } from 'next/server';
  * Handles redirections for OAuth (Google, Apple), password recovery, and email confirmations.
  */
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const requestUrl = new URL(request.url);
+  const { searchParams } = requestUrl;
   const code = searchParams.get('code');
   const errorParam = searchParams.get('error') || searchParams.get('error_description');
 
@@ -18,11 +19,18 @@ export async function GET(request: Request) {
   const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/account';
   const isResetFlow = safeNext.includes('reset-password');
 
+  // Resolve target origin dynamically to prevent redirecting to localhost on mobile or production
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  const host = forwardedHost || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  const proto = forwardedProto || (host && !host.includes('localhost') && !host.includes('127.0.0.1') ? 'https' : 'http');
+  const targetOrigin = host ? `${proto}://${host}` : requestUrl.origin;
+
   // Handle direct OAuth error callback
   if (errorParam) {
     console.error('OAuth callback error reported from provider:', errorParam);
     const dest = isResetFlow ? '/forgot-password' : '/login';
-    return NextResponse.redirect(`${origin}${dest}?error=${encodeURIComponent(errorParam)}`);
+    return NextResponse.redirect(`${targetOrigin}${dest}?error=${encodeURIComponent(errorParam)}`);
   }
 
   if (code) {
@@ -68,23 +76,14 @@ export async function GET(request: Request) {
         console.error('Failed to sync profile during OAuth callback:', profileErr);
       }
 
-      const forwardedHost = request.headers.get('x-forwarded-host'); // original origin before load balancer
-      const isLocalEnv = process.env.NODE_ENV === 'development';
-      
-      if (isLocalEnv) {
-        return NextResponse.redirect(`${origin}${safeNext}`);
-      } else if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${safeNext}`);
-      } else {
-        return NextResponse.redirect(`${origin}${safeNext}`);
-      }
+      return NextResponse.redirect(`${targetOrigin}${safeNext}`);
     } else if (error) {
       console.error('Failed to exchange code for session:', error.message);
       const dest = isResetFlow ? '/forgot-password' : '/login';
       const msg = isResetFlow
         ? 'Your password reset link has expired or is invalid. Please request a new link.'
         : error.message;
-      return NextResponse.redirect(`${origin}${dest}?error=${encodeURIComponent(msg)}`);
+      return NextResponse.redirect(`${targetOrigin}${dest}?error=${encodeURIComponent(msg)}`);
     }
   }
 
@@ -93,5 +92,5 @@ export async function GET(request: Request) {
   const msg = isResetFlow
     ? 'Unable to verify reset link. Please request a new password reset.'
     : 'auth-callback-failed';
-  return NextResponse.redirect(`${origin}${dest}?error=${encodeURIComponent(msg)}`);
+  return NextResponse.redirect(`${targetOrigin}${dest}?error=${encodeURIComponent(msg)}`);
 }

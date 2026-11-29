@@ -20,7 +20,7 @@ export default async function AccountOrdersPage() {
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect('/');
+    redirect('/login?redirect=/account/orders');
   }
 
   const orders = await orderRepository.getOrdersByProfileId(user.id);

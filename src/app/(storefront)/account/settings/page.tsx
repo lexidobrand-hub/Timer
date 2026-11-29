@@ -17,7 +17,7 @@ export default async function AccountSettingsPage() {
   const profile = await getCurrentProfile();
 
   if (!profile) {
-    redirect('/');
+    redirect('/login?redirect=/account/settings');
   }
 
   return <ProfileForm profile={profile} />;

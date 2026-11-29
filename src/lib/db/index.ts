@@ -112,6 +112,7 @@ const client =
     idle_timeout: idleTimeout,
     max_lifetime: 1800,
     connect_timeout: 15,
+    timeout: 10, // Max query execution timeout in seconds - prevents Vercel serverless functions from hanging for 300s
     prepare: false, // Mandatory for Supabase PGBouncer transaction pooler (port 6543)
   });
 

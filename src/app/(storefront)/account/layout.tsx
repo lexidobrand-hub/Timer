@@ -13,8 +13,8 @@ export default async function AccountServerLayout({ children }: { children: Reac
   const user = await getCurrentUser();
 
   if (!user) {
-    // If no active session, redirect immediately
-    redirect('/');
+    // If no active session, redirect unauthenticated users to login
+    redirect('/login?redirect=/account');
   }
 
   return (

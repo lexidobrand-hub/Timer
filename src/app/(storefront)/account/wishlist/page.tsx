@@ -24,7 +24,7 @@ export default async function AccountWishlistPage() {
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect('/');
+    redirect('/login?redirect=/account/wishlist');
   }
 
   const items = await wishlistRepository.getWishlist(user.id);

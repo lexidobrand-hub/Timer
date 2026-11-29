@@ -460,6 +460,7 @@ export interface InstagramPostItem {
   id: string;
   imageUrl: string;
   postUrl?: string;
+  embedHtml?: string;
   caption?: string;
   likesCount?: number;
 }
@@ -468,6 +469,8 @@ export interface InstagramSettingsConfig {
   enabled: boolean;
   handle: string;
   followUrl: string;
+  embedHtml?: string;
+  displayMode?: 'grid' | 'embed' | 'featured_embed';
   posts: InstagramPostItem[];
 }
 

@@ -18,7 +18,7 @@ export default async function AccountAddressesPage() {
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect('/');
+    redirect('/login?redirect=/account/addresses');
   }
 
   const addresses = await addressRepository.getAddresses(user.id);

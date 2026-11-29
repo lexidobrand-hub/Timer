@@ -177,16 +177,49 @@ export async function forgotPasswordAction(formData: FormData): Promise<{ succes
     const supabase = await createClient();
     
     // Dynamically resolve request origin
-    let origin = process.env.NEXT_PUBLIC_APP_URL?.trim();
+    // 1. Client-supplied origin (e.g. window.location.origin sent from the form)
+    let origin = (formData.get('origin') as string)?.trim();
+    if (!origin || (!origin.startsWith('http://') && !origin.startsWith('https://'))) {
+      origin = '';
+    }
+
+    // 2. Request headers (x-forwarded-host, host, x-forwarded-proto)
     if (!origin) {
       try {
         const headerList = await headers();
-        const host = headerList.get('x-forwarded-host') || headerList.get('host') || 'localhost:3000';
-        const proto = headerList.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
-        origin = `${proto}://${host}`;
+        const forwardedHost = headerList.get('x-forwarded-host');
+        const host = forwardedHost || headerList.get('host');
+        const proto =
+          headerList.get('x-forwarded-proto') ||
+          (host && !host.includes('localhost') && !host.includes('127.0.0.1') ? 'https' : 'http');
+        if (host) {
+          origin = `${proto}://${host}`;
+        }
       } catch {
-        origin = 'http://localhost:3000';
+        // Fallback if headers reading fails
       }
+    }
+
+    // 3. Fallback to production environment variables if origin is empty or points to localhost
+    if (!origin || origin.includes('localhost')) {
+      const envAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+      const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : null;
+
+      if (envAppUrl && !envAppUrl.includes('localhost')) {
+        origin = envAppUrl;
+      } else if (vercelUrl) {
+        origin = vercelUrl;
+      } else if (!origin && envAppUrl) {
+        origin = envAppUrl;
+      }
+    }
+
+    if (!origin) {
+      origin = 'http://localhost:3000';
     }
     origin = origin.replace(/\/+$/, '');
 

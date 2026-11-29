@@ -18,7 +18,7 @@ export default async function AccountDashboardPage() {
   const profile = await getCurrentProfile();
   
   if (!profile) {
-    redirect('/');
+    redirect('/login?redirect=/account');
   }
 
   const stats = await dashboardService.getDashboardStats(profile.id);

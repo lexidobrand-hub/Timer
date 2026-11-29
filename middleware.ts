@@ -40,18 +40,18 @@ export async function middleware(request: NextRequest) {
     const user = userResult?.data?.user;
     const path = request.nextUrl.pathname;
 
-    // Edge Route Protection in Production
-    if (process.env.NODE_ENV === 'production') {
-      const isPrivilegedRoute =
-        path.startsWith('/builder') ||
-        path.startsWith('/admin') ||
-        path.startsWith('/supplier');
+    // Edge Route Protection
+    const isPrivilegedRoute =
+      path.startsWith('/builder') ||
+      path.startsWith('/admin') ||
+      path.startsWith('/supplier') ||
+      path.startsWith('/account');
 
-      if (isPrivilegedRoute && !user) {
-        const loginUrl = new URL('/login', request.url);
-        loginUrl.searchParams.set('redirectTo', path);
-        return NextResponse.redirect(loginUrl);
-      }
+    if (isPrivilegedRoute && !user) {
+      const loginUrl = new URL('/login', request.url);
+      loginUrl.searchParams.set('redirect', path);
+      loginUrl.searchParams.set('redirectTo', path);
+      return NextResponse.redirect(loginUrl);
     }
   } catch {
     // Prevent unhandled errors from breaking routing

@@ -9,9 +9,10 @@ import { Icon } from '@/components/ui/icon';
 import { cn } from '@/core/utils/cn';
 import { DEFAULT_NAV_LINKS, NavAppearanceConfig, NavLinkItem } from '@/types/navigation-appearance';
 import { useNavAppearance } from '@/hooks/use-nav-appearance';
-import { ChevronDown, ChevronRight, X, User, Heart, ShoppingBag } from 'lucide-react';
+import { ChevronDown, ChevronRight, X, User, Heart, ShoppingBag, Package, LogOut } from 'lucide-react';
 import { FALLBACK_MEGAMENU_DATA, MegamenuCollection } from './megamenu-panel';
 import { getStorefrontNavigationAction } from '@/app/actions/navigation-actions';
+import { useSupabase } from '@/providers/SupabaseProvider';
 
 export interface MobileNavProps {
   appearance?: NavAppearanceConfig;
@@ -27,10 +28,26 @@ export function MobileNav({ appearance, dynamicLinks }: MobileNavProps) {
   const { navConfig } = useNavAppearance(appearance);
   const config = appearance || navConfig;
 
+  const supabaseContext = useSupabase();
+  const user = supabaseContext?.user || null;
+  const supabase = supabaseContext?.supabase;
+
   const [mounted, setMounted] = React.useState(false);
   const [isOpen, setIsOpen] = React.useState(false);
   const [expandedLinkId, setExpandedLinkId] = React.useState<string | null>(null);
   const [collectionsCache, setCollectionsCache] = React.useState<Record<string, MegamenuCollection[]>>({});
+
+  const handleSignOut = async () => {
+    try {
+      if (supabase?.auth) {
+        await supabase.auth.signOut();
+      }
+    } catch {
+      // Ignore signOut network errors
+    }
+    setIsOpen(false);
+    window.location.href = '/login';
+  };
 
   const links =
     dynamicLinks && dynamicLinks.length > 0
@@ -264,30 +281,85 @@ export function MobileNav({ appearance, dynamicLinks }: MobileNavProps) {
 
           {/* Footer Shortcuts */}
           <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-1 bg-slate-50/50 dark:bg-slate-900/30 shrink-0">
-            <Link
-              href="/account"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
-            >
-              <User className="w-4 h-4 text-slate-500" />
-              <span>My Account</span>
-            </Link>
-            <Link
-              href="/account/wishlist"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
-            >
-              <Heart className="w-4 h-4 text-slate-500" />
-              <span>Saved Wishlist</span>
-            </Link>
-            <Link
-              href="/cart"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
-            >
-              <ShoppingBag className="w-4 h-4 text-slate-500" />
-              <span>Shopping Bag</span>
-            </Link>
+            {mounted && user ? (
+              <>
+                <div className="px-3 py-1.5 mb-1 rounded-lg bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200/50 dark:border-slate-700/50 flex flex-col min-w-0">
+                  <span className="text-[9px] font-mono uppercase tracking-widest text-slate-500 dark:text-slate-400">
+                    Signed in as
+                  </span>
+                  <span className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                    {user.email}
+                  </span>
+                </div>
+                <Link
+                  href="/account"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
+                >
+                  <User className="w-4 h-4 text-slate-500" />
+                  <span>My Account</span>
+                </Link>
+                <Link
+                  href="/account/orders"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
+                >
+                  <Package className="w-4 h-4 text-slate-500" />
+                  <span>My Orders</span>
+                </Link>
+                <Link
+                  href="/account/wishlist"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
+                >
+                  <Heart className="w-4 h-4 text-slate-500" />
+                  <span>Saved Wishlist</span>
+                </Link>
+                <Link
+                  href="/cart"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
+                >
+                  <ShoppingBag className="w-4 h-4 text-slate-500" />
+                  <span>Shopping Bag</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex items-center gap-2.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:text-rose-700 py-2 px-3 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition text-left cursor-pointer mt-1"
+                >
+                  <LogOut className="w-4 h-4 text-rose-500" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login?redirect=/account"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
+                >
+                  <User className="w-4 h-4 text-slate-500" />
+                  <span>Sign In / Account</span>
+                </Link>
+                <Link
+                  href="/login?redirect=/account/wishlist"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
+                >
+                  <Heart className="w-4 h-4 text-slate-500" />
+                  <span>Saved Wishlist</span>
+                </Link>
+                <Link
+                  href="/cart"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white py-2 px-3 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
+                >
+                  <ShoppingBag className="w-4 h-4 text-slate-500" />
+                  <span>Shopping Bag</span>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>,

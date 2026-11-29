@@ -52,8 +52,8 @@ export function InstagramSettingsForm() {
     const newPost: InstagramPostItem = {
       id: `ig-${Date.now()}`,
       imageUrl: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?q=80&w=800&auto=format&fit=crop',
-      postUrl: `https://instagram.com/p/${Date.now()}`,
-      caption: 'New Fashion Showcase',
+      postUrl: 'https://www.instagram.com/reel/Df80SN8T-uz/?utm_source=ig_embed&utm_campaign=loading',
+      caption: 'LEXIDO™ Fashion Showcase',
       likesCount: 500,
     };
     setSettings((prev) => ({
@@ -244,7 +244,7 @@ export function InstagramSettingsForm() {
                   type="text"
                   value={settings.handle}
                   onChange={(e) => handleFieldChange('handle', e.target.value)}
-                  placeholder="@LEXIDO"
+                  placeholder="@lexido.in"
                   className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 font-bold focus:outline-none focus:border-slate-950 h-10"
                 />
               </div>
@@ -257,7 +257,7 @@ export function InstagramSettingsForm() {
                   type="url"
                   value={settings.followUrl}
                   onChange={(e) => handleFieldChange('followUrl', e.target.value)}
-                  placeholder="https://instagram.com/lexido"
+                  placeholder="https://www.instagram.com/reel/Df80SN8T-uz/?utm_source=ig_embed&utm_campaign=loading"
                   className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 font-medium focus:outline-none focus:border-slate-950 h-10"
                 />
               </div>

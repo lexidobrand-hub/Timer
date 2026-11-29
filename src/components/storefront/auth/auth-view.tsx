@@ -36,7 +36,11 @@ export function AuthView({
 }: AuthViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get('redirect') || searchParams.get('next') || '/account';
+  const redirectUrl =
+    searchParams.get('redirect') ||
+    searchParams.get('redirectTo') ||
+    searchParams.get('next') ||
+    '/account';
 
   const [mode, setMode] = React.useState<'options' | 'email'>(initialMode);
   const [tab, setTab] = React.useState<'login' | 'register'>(initialTab);

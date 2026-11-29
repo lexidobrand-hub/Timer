@@ -38,6 +38,9 @@ function ForgotPasswordContent() {
 
     const formData = new FormData();
     formData.append('email', cleanEmail);
+    if (typeof window !== 'undefined' && window.location.origin) {
+      formData.append('origin', window.location.origin);
+    }
 
     startTransition(async () => {
       const res = await forgotPasswordAction(formData);

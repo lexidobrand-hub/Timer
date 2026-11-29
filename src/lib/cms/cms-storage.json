@@ -206,10 +206,10 @@
         "id": "sec-1794856676228",
         "name": "Instagram Post Feed / Social Grid",
         "type": "INSTAGRAM_FEED",
-        "handle": "@LEXIDO",
+        "handle": "@lexido.in",
         "enabled": true,
         "eyebrow": "COMMUNITY & LOOKBOOK",
-        "followUrl": "https://instagram.com/lexido",
+        "followUrl": "https://www.instagram.com/reel/Df80SN8T-uz/?utm_source=ig_embed&utm_campaign=loading",
         "cardRadius": "medium",
         "displayOrder": 7,
         "mobileVisible": true,
@@ -475,7 +475,7 @@
     "socialLinks": [
       {
         "id": "soc-ig",
-        "url": "https://instagram.com/lexido",
+        "url": "https://www.instagram.com/lexido.in/",
         "label": "Instagram",
         "enabled": true,
         "platform": "instagram"
