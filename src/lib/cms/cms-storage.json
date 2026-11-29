@@ -1,0 +1,532 @@
+{
+  "/": {
+    "slug": "/",
+    "title": "Homepage",
+    "status": "published",
+    "sections": [
+      {
+        "id": "hero-1",
+        "name": "Main Store Hero Carousel",
+        "type": "HERO",
+        "slides": [
+          {
+            "id": "slide-2",
+            "eyebrow": "SS / 26 - vOLUME ONE",
+            "heading": "Lexido",
+            "mediaUrl": "https://pub-e962c37650d44418855f3e5bac737e59.r2.dev/products/1795874194215-4.jpg",
+            "subTitle": "Crafted For Those Who Move \nDifferent.",
+            "mediaType": "image",
+            "description": "Crafted For Those Who Move \nDifferent.",
+            "primaryCtaUrl": "/products?category=outerwear",
+            "overlayOpacity": 0.4,
+            "primaryCtaText": "SHOP OUTERWEAR",
+            "contentPosition": "bottom-left"
+          }
+        ],
+        "enabled": true,
+        "eyebrow": "SS / 26 - vOLUME ONE",
+        "heading": "Lexido",
+        "autoplay": true,
+        "subTitle": "Crafted For Those Who Move \nDifferent.",
+        "heroHeight": "screen",
+        "layoutMode": "CAROUSEL",
+        "description": "Crafted For Those Who Move \nDifferent.",
+        "desktopImage": "https://pub-e962c37650d44418855f3e5bac737e59.r2.dev/products/1795874194215-4.jpg",
+        "displayOrder": 1,
+        "mobileVisible": true,
+        "primaryCtaUrl": "/products?category=outerwear",
+        "sectionHeight": "screen",
+        "tabletVisible": true,
+        "desktopVisible": true,
+        "overlayOpacity": 0.4,
+        "primaryCtaText": "SHOP OUTERWEAR",
+        "contentPosition": "bottom-left",
+        "autoplayInterval": 5000,
+        "contentAlignment": "center",
+        "headingAlignment": "bottom-left",
+        "descriptionLayout": "transparent",
+        "showPaginationDots": true,
+        "showNavigationArrows": true
+      },
+      {
+        "id": "sec-1794760233878",
+        "name": "Marquee Scrolling Ticker",
+        "type": "MARQUEE_TICKER",
+        "enabled": true,
+        "tickerText": "FREE EXPRESS SHIPPING ON ORDERS OVER ₹4,999 • BUILT IN INDIA — DESIGNED FOR THE WORLD • 100% CERTIFIED ORGANIC COTTON & SILK • COMPLIMENTARY 30-DAY EASY RETURNS",
+        "displayOrder": 2,
+        "mobileVisible": true,
+        "tabletVisible": true,
+        "desktopVisible": true
+      },
+      {
+        "id": "category-grid-1",
+        "name": "Featured Categories",
+        "type": "CATEGORY_GRID",
+        "items": [
+          {
+            "id": "cat-1",
+            "link": "/products?category=women",
+            "image": "https://pub-ae8fd88d076743ec82d6335a981e38e3.r2.dev/categories/1794760430922-photo-1628102160424-5f4ab3404829.jfif",
+            "title": "WOMEN",
+            "enabled": true,
+            "subtitle": "Tailored Silhouettes & Essentials",
+            "categorySlug": "women",
+            "displayOrder": 1,
+            "overlayOpacity": 0.25
+          },
+          {
+            "id": "cat-2",
+            "link": "/products?category=men",
+            "image": "https://pub-ae8fd88d076743ec82d6335a981e38e3.r2.dev/categories/1794760421056-photo-1774304325550-b9707e50b4e9.jfif",
+            "title": "MEN",
+            "enabled": true,
+            "subtitle": "Contemporary Outerwear & Denim",
+            "categorySlug": "men",
+            "displayOrder": 2,
+            "overlayOpacity": 0.25
+          }
+        ],
+        "enabled": true,
+        "eyebrow": "CURATED SELECTIONS",
+        "heading": "SHOP BY CATEGORY",
+        "aspectRatio": "portrait",
+        "displayOrder": 3,
+        "columnsMobile": 1,
+        "columnsTablet": 3,
+        "mobileVisible": true,
+        "tabletVisible": true,
+        "columnsDesktop": 2,
+        "desktopVisible": true,
+        "headingAlignment": "center"
+      },
+      {
+        "id": "product-grid-1",
+        "name": "Trending Products Grid",
+        "type": "PRODUCT_GRID",
+        "sortBy": "newest",
+        "enabled": true,
+        "eyebrow": "HANDPICKED FOR YOU",
+        "heading": "TRENDING ARRIVALS",
+        "gapMobile": "small",
+        "cardConfig": {
+          "showName": true,
+          "showPrice": true,
+          "showBadges": true,
+          "showRating": true,
+          "aspectRatio": "portrait",
+          "showCategory": true,
+          "showDiscount": true,
+          "showQuickAdd": true,
+          "showWishlist": true,
+          "showCollection": false,
+          "showReviewCount": true,
+          "quickViewEnabled": true,
+          "showAvailability": true,
+          "hoverImageEnabled": true,
+          "showCompareAtPrice": true
+        },
+        "gapDesktop": "medium",
+        "maxProducts": 8,
+        "displayOrder": 4,
+        "columnsMobile": 2,
+        "columnsTablet": 3,
+        "mobileVisible": true,
+        "productSource": "all",
+        "tabletVisible": true,
+        "columnsDesktop": 4,
+        "containerWidth": "full",
+        "desktopVisible": true,
+        "contentPosition": "center-left",
+        "productsPerPage": 8,
+        "contentAlignment": "left",
+        "headingAlignment": "left"
+      },
+      {
+        "id": "editorial-1",
+        "name": "Editorial Campaign",
+        "type": "EDITORIAL_BANNER",
+        "image": "https://images.unsplash.com/photo-1441986300917-64674bd600d8?q=80&w=1200&auto=format&fit=crop",
+        "layout": "ritual-checklist",
+        "enabled": true,
+        "eyebrow": "THE SUSTAINABILITY STORY",
+        "heading": "CRAFTED WITH INTENTION & PURPOSE",
+        "paddingX": "none",
+        "badgeText": "EDITORIAL FOCUS",
+        "marginTop": "none",
+        "marginLeft": "none",
+        "description": "Every garment is ethically sourced from organic cotton farms and crafted in zero-emission ateliers across Italy and Portugal.",
+        "marginRight": "none",
+        "marginTopPx": 0,
+        "paddingLeft": "none",
+        "displayOrder": 5,
+        "marginBottom": "none",
+        "marginLeftPx": 0,
+        "paddingRight": "none",
+        "paddingTopPx": 0,
+        "marginRightPx": 0,
+        "mobileVisible": true,
+        "paddingLeftPx": 0,
+        "primaryCtaUrl": "/about",
+        "tabletVisible": true,
+        "containerWidth": "full",
+        "desktopVisible": true,
+        "marginBottomPx": 0,
+        "paddingRightPx": 0,
+        "primaryCtaText": "READ OUR MANIFESTO",
+        "paddingBottomPx": 0
+      },
+      {
+        "id": "sec-1794760664255",
+        "name": "Editorial Campaign (Copy)",
+        "type": "EDITORIAL_BANNER",
+        "image": "https://images.unsplash.com/photo-1441986300917-64674bd600d8?q=80&w=1200&auto=format&fit=crop",
+        "layout": "manifesto-card",
+        "enabled": true,
+        "eyebrow": "THE SUSTAINABILITY STORY",
+        "heading": "CRAFTED WITH INTENTION & PURPOSE",
+        "paddingX": "none",
+        "badgeText": "EDITORIAL FOCUS",
+        "description": "Every garment is ethically sourced from organic cotton farms and crafted in zero-emission ateliers across Italy and Portugal.",
+        "paddingLeft": "none",
+        "displayOrder": 6,
+        "paddingRight": "none",
+        "paddingTopPx": 0,
+        "mobileVisible": true,
+        "paddingLeftPx": 0,
+        "primaryCtaUrl": "/about",
+        "tabletVisible": true,
+        "containerWidth": "full",
+        "desktopVisible": true,
+        "paddingRightPx": 0,
+        "primaryCtaText": "READ OUR MANIFESTO",
+        "paddingBottomPx": 0
+      },
+      {
+        "id": "sec-1794856676228",
+        "name": "Instagram Post Feed / Social Grid",
+        "type": "INSTAGRAM_FEED",
+        "handle": "@LEXIDO",
+        "enabled": true,
+        "eyebrow": "COMMUNITY & LOOKBOOK",
+        "followUrl": "https://instagram.com/lexido",
+        "cardRadius": "medium",
+        "displayOrder": 7,
+        "mobileVisible": true,
+        "tabletVisible": true,
+        "desktopVisible": true
+      }
+    ],
+    "seoTitle": "Ecommerce Storefront | Minimalist Luxury Apparel",
+    "metaDescription": "Shop modern apparel, sustainable footwear, and luxury leather accessories."
+  },
+  "nav_appearance": {
+    "scrollBehavior": "transparent-to-sticky",
+    "scrolledBgPalette": "theme-palette",
+    "scrolledCustomBgColor": "#000000",
+    "scrolledCustomTextColor": "#ffffff",
+    "scrolledCustomBorderColor": "#262626",
+    "initialTextColor": "#ffffff",
+    "initialLogoColor": "#ffffff",
+    "scrollThresholdPx": 30,
+    "transparentOnlyOnHomepage": true,
+    "headerBorderStyle": "solid",
+    "headerBorderWidth": "1px",
+    "actionIconBorderStyle": "none",
+    "accountButtonType": "icon",
+    "height": "standard",
+    "headerHeightPx": 72,
+    "backgroundColor": "#ffffff",
+    "translucentBlur": true,
+    "isSticky": true,
+    "borderBottom": true,
+    "borderColor": "#e2e8f0",
+    "textColor": "#0f172a",
+    "activeTextColor": "#000000",
+    "maxWidth": "full",
+    "logoType": "text",
+    "logoText": "LEXIDO",
+    "logoFont": "clash",
+    "logoFontSize": "2xl",
+    "logoFontWeight": "black",
+    "logoLetterSpacing": "normal",
+    "logoColor": "#0f172a",
+    "logoImageUrl": "",
+    "logoImageHeight": 32,
+    "linksAlignment": "center",
+    "linksSpacing": "normal",
+    "linksFontSize": "xs",
+    "linksFontWeight": "bold",
+    "linksTextTransform": "uppercase",
+    "linksLetterSpacing": "widest",
+    "linksHoverEffect": "underline",
+    "linksHoverColor": "#000000",
+    "links": [
+      {
+        "id": "nav-men",
+        "href": "/men",
+        "label": "MEN",
+        "hasMega": true
+      },
+      {
+        "id": "nav-women",
+        "href": "/women",
+        "label": "WOMEN",
+        "hasMega": true
+      },
+      {
+        "id": "nav-kids",
+        "href": "/kids",
+        "label": "KIDS",
+        "hasMega": true
+      }
+    ],
+    "megaMenuBgColor": "#ffffff",
+    "megaMenuTextColor": "#0f172a",
+    "megaMenuMutedColor": "#94a3b8",
+    "megaMenuBorderColor": "#e2e8f0",
+    "megaMenuActiveTabStyle": "border-left",
+    "megaMenuActiveTabColor": "#020617",
+    "megaMenuMinHeightPx": 650,
+    "megaMenuFullViewport": true,
+    "megaMenuPaddingY": "standard",
+    "categoryRowSpacing": "standard",
+    "categoryHoverEffect": "slide-right",
+    "categoryHoverColor": "#0f172a",
+    "subitemRowSpacing": "standard",
+    "subitemHoverEffect": "underline",
+    "subitemHoverColor": "#000000",
+    "showPromoBanner": true,
+    "promoBannerTitle": "STREETWEAR",
+    "promoBannerEyebrow": "DISCOVER",
+    "promoBannerImageUrl": "https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?q=80&w=1000&auto=format&fit=crop",
+    "promoBannerActionLabel": "SHOP THE EDIT",
+    "promoBannerHref": "/products?category=streetwear",
+    "promoBannerOverlayOpacity": 0.4,
+    "promoBannerBorderRadius": "xl",
+    "promoCardHeightPx": 500,
+    "promoCardHoverZoom": true,
+    "promoBannerObjectFit": "cover",
+    "promoBannerPosition": "center",
+    "promoBannerGradientStyle": "dark-bottom",
+    "promoBannerShadow": "xl",
+    "promoBannerAlignment": "bottom-left",
+    "useCategoryImagesInMegaMenu": true,
+    "showSearch": true,
+    "showAccount": true,
+    "showWishlist": true,
+    "showCart": true,
+    "cartBadgeBgColor": "#0f172a",
+    "cartBadgeTextColor": "#ffffff",
+    "iconStyle": "rounded-button",
+    "showAnnouncementBar": false,
+    "announcementMessage": "FREE EXPRESS SHIPPING ON ALL ORDERS OVER ₹2,000",
+    "announcementCtaText": "SHOP NOW",
+    "announcementCtaUrl": "/products",
+    "announcementBgColor": "#000000",
+    "announcementTextColor": "#ffffff"
+  },
+  "site_design_tokens": {
+    "monoFont": "'Space Grotesk', sans-serif",
+    "cardStyle": "square",
+    "textColor": "#000000",
+    "themeMode": "light",
+    "accentFont": "'Helvetica Now Display', 'Helvetica Now', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    "accentColor": "#000000",
+    "borderColor": "#e4e4e7",
+    "borderStyle": "solid",
+    "borderWidth": "thin",
+    "buttonStyle": "square",
+    "cardBorders": "bordered",
+    "headingFont": "'Clash Display', -apple-system, BlinkMacSystemFont, sans-serif",
+    "primaryFont": "'Plus Jakarta Sans', sans-serif",
+    "shadowStyle": "none",
+    "borderRadius": "none",
+    "primaryColor": "#000000",
+    "surfaceColor": "#ffffff",
+    "ambientMotion": "subtle-pulse",
+    "headingWeight": "900",
+    "paragraphFont": "'Helvetica Now Display', 'Helvetica Now', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    "animationSpeed": "smooth",
+    "mutedTextColor": "#52525b",
+    "secondaryColor": "#18181b",
+    "backgroundColor": "#ffffff",
+    "globalCardHover": "lift",
+    "headingTracking": "normal",
+    "sectionDividers": "none",
+    "typographyScale": "grand",
+    "destructiveColor": "#000000",
+    "headingTransform": "uppercase"
+  },
+  "footer_config": {
+    "brandName": "LEXIDO",
+    "brandTagline": "PREMIUM STREETWEAR",
+    "brandDescription": "Crafted for those who move different. Premium streetwear made in India, designed for the world.",
+    "logoType": "text",
+    "logoImageUrl": "",
+    "logoText": "LEXIDO",
+    "columns": [
+      {
+        "id": "col-shop",
+        "links": [
+          {
+            "id": "lnk-1",
+            "url": "/products?category=men",
+            "label": "Men"
+          },
+          {
+            "id": "lnk-2",
+            "url": "/products?category=women",
+            "label": "Women"
+          },
+          {
+            "id": "lnk-3",
+            "url": "/products?category=denim",
+            "label": "Denim"
+          },
+          {
+            "id": "lnk-4",
+            "url": "/products?category=hoodies",
+            "label": "Hoodies"
+          }
+        ],
+        "title": "SHOP"
+      },
+      {
+        "id": "col-explore",
+        "links": [
+          {
+            "id": "lnk-5",
+            "url": "/collections",
+            "label": "Collections"
+          },
+          {
+            "id": "lnk-6",
+            "url": "/products?category=accessories",
+            "label": "Accessories"
+          },
+          {
+            "id": "lnk-7",
+            "url": "/help",
+            "label": "Help"
+          },
+          {
+            "id": "lnk-8",
+            "url": "/about",
+            "label": "About"
+          }
+        ],
+        "title": "EXPLORE"
+      },
+      {
+        "id": "col-help",
+        "links": [
+          {
+            "id": "lnk-9",
+            "url": "/help",
+            "label": "Help Center"
+          },
+          {
+            "id": "lnk-10",
+            "url": "/track-order",
+            "label": "Track Order"
+          },
+          {
+            "id": "lnk-11",
+            "url": "/faq",
+            "label": "FAQs"
+          },
+          {
+            "id": "lnk-12",
+            "url": "/support",
+            "label": "Raise Ticket"
+          },
+          {
+            "id": "lnk-13",
+            "url": "/shipping",
+            "label": "Shipping"
+          },
+          {
+            "id": "lnk-14",
+            "url": "/returns",
+            "label": "Returns"
+          },
+          {
+            "id": "lnk-15",
+            "url": "/privacy",
+            "label": "Privacy"
+          }
+        ],
+        "title": "HELP"
+      }
+    ],
+    "contactTitle": "REACH US",
+    "contactEmail": "hello@lexido.in",
+    "contactHours": "Mon–Sat, 10am–7pm IST",
+    "contactPhone": "",
+    "showNewsletter": true,
+    "newsletterHeading": "BECOME PART OF LEXIDO",
+    "newsletterDescription": "Subscribe to receive private drop alerts, runway invites, and exclusive editorial releases.",
+    "newsletterPlaceholder": "your@email.com",
+    "newsletterButtonText": "SUBSCRIBE",
+    "newsletterSuccessMessage": "✓ THANK YOU FOR SUBSCRIBING TO THE LEXIDO INNER CIRCLE.",
+    "showSocialLinks": true,
+    "socialHeading": "FOLLOW",
+    "socialLinks": [
+      {
+        "id": "soc-ig",
+        "url": "https://instagram.com/lexido",
+        "label": "Instagram",
+        "enabled": true,
+        "platform": "instagram"
+      },
+      {
+        "id": "soc-fb",
+        "url": "https://facebook.com",
+        "label": "Facebook",
+        "enabled": true,
+        "platform": "facebook"
+      },
+      {
+        "id": "soc-x",
+        "url": "https://x.com",
+        "label": "X (Twitter)",
+        "enabled": true,
+        "platform": "x"
+      },
+      {
+        "id": "soc-pin",
+        "url": "https://pinterest.com",
+        "label": "Pinterest",
+        "enabled": true,
+        "platform": "pinterest"
+      },
+      {
+        "id": "soc-tt",
+        "url": "https://tiktok.com",
+        "label": "TikTok",
+        "enabled": true,
+        "platform": "tiktok"
+      },
+      {
+        "id": "soc-yt",
+        "url": "https://youtube.com",
+        "label": "YouTube",
+        "enabled": true,
+        "platform": "youtube"
+      }
+    ],
+    "copyrightText": "© 2026 LEXIDO. All rights reserved. Made in India.",
+    "taglineText": "TAG",
+    "taglineHighlight": "@LEXIDO — FEATURED IN OUR NEXT DROP",
+    "showPaymentBadges": true,
+    "backgroundColor": "#000000",
+    "textColor": "#ffffff",
+    "mutedTextColor": "#a3a3a3",
+    "borderColor": "#171717",
+    "borderTopWidth": "thin",
+    "borderStyle": "solid",
+    "containerWidth": "boxed",
+    "fontScale": "normal"
+  }
+}
