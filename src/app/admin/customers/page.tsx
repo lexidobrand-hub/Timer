@@ -7,6 +7,7 @@ import { AddCustomerForm } from '@/components/admin/add-customer-form';
 import { AdminFormSheet } from '@/components/admin/admin-form-sheet';
 import { connection } from 'next/server';
 import { UserPlus } from 'lucide-react';
+import { safeQuery } from '@/lib/db/safe-query';
 
 import Link from 'next/link';
 
@@ -27,7 +28,10 @@ interface CustomerItem {
 export default async function AdminCustomersPage() {
   await connection();
 
-  const customers = (await customerRepository.getAllCustomers()) as CustomerItem[];
+  const customers = (await safeQuery(
+    () => customerRepository.getAllCustomers() as Promise<CustomerItem[]>,
+    'admin_all_customers'
+  )) as CustomerItem[];
 
   return (
     <div className="flex flex-col gap-6 w-full text-slate-900 pb-12">

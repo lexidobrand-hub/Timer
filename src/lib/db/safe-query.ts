@@ -8,12 +8,17 @@ import { db } from '@/lib/db';
 export async function safeQuery<T>(
   queryFn: () => Promise<T[]>,
   label?: string,
-  timeoutMs: number = 3000
+  timeoutMs: number = 10000
 ): Promise<T[]> {
   try {
     let timer: NodeJS.Timeout;
+    let didTimeout = false;
     const timeoutPromise = new Promise<T[]>((resolve) => {
       timer = setTimeout(() => {
+        didTimeout = true;
+        if (label) {
+          console.warn(`[safeQuery] Query '${label}' exceeded ${timeoutMs}ms timeout guard. Returning empty array.`);
+        }
         resolve([]);
       }, timeoutMs);
     });
@@ -28,6 +33,9 @@ export async function safeQuery<T>(
 
     return (result || []) as T[];
   } catch (err) {
+    if (label) {
+      console.warn(`[safeQuery] Error executing '${label}':`, err);
+    }
     return [];
   }
 }

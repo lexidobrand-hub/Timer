@@ -24,7 +24,7 @@ export default async function AdminOrdersManager() {
   await connection();
 
   const [ordersRaw, activeSuppliers, mappedLinks] = await Promise.all([
-    orderRepository.getAllOrders() as Promise<OrderItem[]>,
+    safeQuery(() => orderRepository.getAllOrders() as Promise<OrderItem[]>, 'admin_all_orders'),
     safeQuery(() => db.select().from(suppliers).where(eq(suppliers.status, 'active')), 'active_suppliers'),
     safeQuery(() => db.select().from(supplierProducts), 'supplier_products'),
   ]);

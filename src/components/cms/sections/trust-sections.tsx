@@ -344,9 +344,13 @@ export function InstagramFeedSection({ config }: { config: BaseSectionConfig & a
 
           <div className="flex items-center gap-3">
             {/* View Mode Toggle: Grid vs Embedded Reel */}
-            <div className="inline-flex rounded-lg border border-[var(--border,#e2e8f0)] p-1 bg-[var(--surface,#f8fafc)] dark:bg-[var(--card,#09090b)]">
+            <div
+              suppressHydrationWarning
+              className="inline-flex rounded-lg border border-[var(--border,#e2e8f0)] p-1 bg-[var(--surface,#f8fafc)] dark:bg-[var(--card,#09090b)]"
+            >
               <button
                 type="button"
+                suppressHydrationWarning
                 onClick={() => setActiveTab('grid')}
                 className={`px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-md transition-colors cursor-pointer ${
                   activeTab === 'grid'
@@ -358,6 +362,7 @@ export function InstagramFeedSection({ config }: { config: BaseSectionConfig & a
               </button>
               <button
                 type="button"
+                suppressHydrationWarning
                 onClick={() => setActiveTab('embed')}
                 className={`px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'embed'
@@ -426,6 +431,7 @@ export function InstagramFeedSection({ config }: { config: BaseSectionConfig & a
                     <div className="flex flex-col gap-1.5 w-full max-w-[140px]">
                       <button
                         type="button"
+                        suppressHydrationWarning
                         onClick={(e) => {
                           e.preventDefault();
                           setShowEmbedModal(true);
@@ -466,6 +472,7 @@ export function InstagramFeedSection({ config }: { config: BaseSectionConfig & a
                 </span>
                 <button
                   type="button"
+                  suppressHydrationWarning
                   onClick={() => setShowEmbedModal(false)}
                   className="p-1 rounded-full text-neutral-500 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
                 >

@@ -14,6 +14,7 @@ import { AddBrandForm } from '@/components/admin/add-brand-form';
 import { Plus } from 'lucide-react';
 import { AdminFormSheet } from '@/components/admin/admin-form-sheet';
 import { sql, eq } from 'drizzle-orm';
+import { safeQuery } from '@/lib/db/safe-query';
 
 /**
  * Admin Brand Manager.
@@ -21,9 +22,18 @@ import { sql, eq } from 'drizzle-orm';
  */
 export default async function AdminBrandsPage() {
   const [list, suppliersList, permissionsList] = await Promise.all([
-    db.select().from(brands).where(sql`${brands.deletedAt} IS NULL`).orderBy(brands.name),
-    db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(eq(suppliers.status, 'active')),
-    SupplierBrandService.getAllSupplierBrandPermissions(),
+    safeQuery(
+      () => db.select().from(brands).where(sql`${brands.deletedAt} IS NULL`).orderBy(brands.name),
+      'admin_brands_list'
+    ),
+    safeQuery(
+      () => db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(eq(suppliers.status, 'active')),
+      'admin_brands_suppliers'
+    ),
+    safeQuery(
+      () => SupplierBrandService.getAllSupplierBrandPermissions(),
+      'admin_brands_permissions'
+    ),
   ]);
 
   return (

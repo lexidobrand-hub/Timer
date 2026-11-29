@@ -5,6 +5,7 @@ import { Heading, Text } from '@/components/ui/typography';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { connection } from 'next/server';
 import { desc } from 'drizzle-orm';
+import { safeQuery } from '@/lib/db/safe-query';
 import { RotateCcw, ShieldCheck, IndianRupee } from 'lucide-react';
 import { ReturnsList } from '@/components/admin/returns-list';
 
@@ -22,7 +23,10 @@ interface ReturnItem {
 export default async function AdminReturnsPage() {
   await connection();
 
-  const list = await db.select().from(returns).orderBy(desc(returns.createdAt)) as ReturnItem[];
+  const list = (await safeQuery(
+    () => db.select().from(returns).orderBy(desc(returns.createdAt)),
+    'admin_returns_list'
+  )) as ReturnItem[];
 
   // Support returns KPIs
   const requestedCount = list.filter((r) => r.status === 'requested').length;

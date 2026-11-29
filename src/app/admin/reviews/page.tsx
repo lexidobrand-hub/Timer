@@ -6,6 +6,7 @@ import { profiles } from '@/lib/db/schema/auth';
 import { Heading, Text } from '@/components/ui/typography';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { eq, desc } from 'drizzle-orm';
+import { safeQuery } from '@/lib/db/safe-query';
 import { ReviewsList } from '@/components/admin/reviews-list';
 
 interface ReviewItem {
@@ -22,20 +23,24 @@ interface ReviewItem {
  * Admin Product Reviews Moderation Board.
  */
 export default async function AdminReviewsPage() {
-  const list = await db
-    .select({
-      id: reviews.id,
-      rating: reviews.rating,
-      comment: reviews.comment,
-      createdAt: reviews.createdAt,
-      productName: products.name,
-      customerName: profiles.fullName,
-      customerEmail: profiles.email,
-    })
-    .from(reviews)
-    .leftJoin(products, eq(reviews.productId, products.id))
-    .leftJoin(profiles, eq(reviews.profileId, profiles.id))
-    .orderBy(desc(reviews.createdAt)) as ReviewItem[];
+  const list = (await safeQuery(
+    () =>
+      db
+        .select({
+          id: reviews.id,
+          rating: reviews.rating,
+          comment: reviews.comment,
+          createdAt: reviews.createdAt,
+          productName: products.name,
+          customerName: profiles.fullName,
+          customerEmail: profiles.email,
+        })
+        .from(reviews)
+        .leftJoin(products, eq(reviews.productId, products.id))
+        .leftJoin(profiles, eq(reviews.profileId, profiles.id))
+        .orderBy(desc(reviews.createdAt)),
+    'admin_reviews_list'
+  )) as ReviewItem[];
 
   return (
     <div className="flex flex-col gap-6 w-full text-slate-900 pb-12">

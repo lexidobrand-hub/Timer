@@ -7,6 +7,7 @@ import { Heading, Text } from '@/components/ui/typography';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { connection } from 'next/server';
 import { desc, eq, or } from 'drizzle-orm';
+import { safeQuery } from '@/lib/db/safe-query';
 import { AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
 import { TicketsList, type AdminTicketItem } from '@/components/admin/tickets-list';
 
@@ -17,30 +18,38 @@ export default async function AdminTicketsPage() {
   await connection();
 
   const [ticketListRaw, staffList] = await Promise.all([
-    db
-      .select({
-        id: tickets.id,
-        subject: tickets.subject,
-        priority: tickets.priority,
-        status: tickets.status,
-        assignedTo: tickets.assignedTo,
-        orderId: tickets.orderId,
-        createdAt: tickets.createdAt,
-        updatedAt: tickets.updatedAt,
-        customerName: profiles.fullName,
-        customerEmail: profiles.email,
-        customerPhone: profiles.phone,
-        orderNumber: orders.orderNumber,
-        orderTotal: orders.totalAmount,
-      })
-      .from(tickets)
-      .leftJoin(profiles, eq(tickets.profileId, profiles.id))
-      .leftJoin(orders, eq(tickets.orderId, orders.id))
-      .orderBy(desc(tickets.createdAt)),
-    db
-      .select({ id: profiles.id, fullName: profiles.fullName, email: profiles.email })
-      .from(profiles)
-      .where(or(eq(profiles.role, 'admin'), eq(profiles.role, 'staff'))),
+    safeQuery(
+      () =>
+        db
+          .select({
+            id: tickets.id,
+            subject: tickets.subject,
+            priority: tickets.priority,
+            status: tickets.status,
+            assignedTo: tickets.assignedTo,
+            orderId: tickets.orderId,
+            createdAt: tickets.createdAt,
+            updatedAt: tickets.updatedAt,
+            customerName: profiles.fullName,
+            customerEmail: profiles.email,
+            customerPhone: profiles.phone,
+            orderNumber: orders.orderNumber,
+            orderTotal: orders.totalAmount,
+          })
+          .from(tickets)
+          .leftJoin(profiles, eq(tickets.profileId, profiles.id))
+          .leftJoin(orders, eq(tickets.orderId, orders.id))
+          .orderBy(desc(tickets.createdAt)),
+      'admin_tickets_list'
+    ),
+    safeQuery(
+      () =>
+        db
+          .select({ id: profiles.id, fullName: profiles.fullName, email: profiles.email })
+          .from(profiles)
+          .where(or(eq(profiles.role, 'admin'), eq(profiles.role, 'staff'))),
+      'admin_tickets_staff'
+    ),
   ]);
 
   const ticketList: AdminTicketItem[] = ticketListRaw.map((t) => ({

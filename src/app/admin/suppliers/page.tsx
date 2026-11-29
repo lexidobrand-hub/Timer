@@ -16,6 +16,7 @@ import { SuppliersList } from '@/components/admin/suppliers-list';
 import { AddSupplierForm } from '@/components/admin/add-supplier-form';
 import { InviteSupplierForm } from '@/components/admin/invite-supplier-form';
 import { AdminFormSheet } from '@/components/admin/admin-form-sheet';
+import { safeQuery } from '@/lib/db/safe-query';
 
 interface SupplierItem {
   id: string;
@@ -36,8 +37,14 @@ export default async function AdminSuppliersPage() {
   const storeMode = await getStoreModeServer();
 
   // Reconcile user profiles with role 'supplier' that lack a supplier boutique row
-  const supplierProfiles = await db.select().from(profiles).where(eq(profiles.role, 'supplier'));
-  const existingSuppliers = await db.select().from(suppliers);
+  const supplierProfiles = await safeQuery(
+    () => db.select().from(profiles).where(eq(profiles.role, 'supplier')),
+    'suppliers_profiles'
+  );
+  const existingSuppliers = await safeQuery(
+    () => db.select().from(suppliers),
+    'existing_suppliers'
+  );
 
   for (const prof of supplierProfiles) {
     if (!prof.email) continue;
@@ -79,10 +86,10 @@ export default async function AdminSuppliersPage() {
   }
 
   const [list, brandsList, permissionsList, addressesList] = await Promise.all([
-    db.select().from(suppliers).orderBy(desc(suppliers.createdAt)) as Promise<SupplierItem[]>,
-    db.select({ id: brands.id, name: brands.name }).from(brands).where(sql`${brands.deletedAt} IS NULL`),
-    SupplierBrandService.getAllSupplierBrandPermissions(),
-    db.select().from(supplierAddresses),
+    safeQuery(() => db.select().from(suppliers).orderBy(desc(suppliers.createdAt)), 'suppliers_list') as Promise<SupplierItem[]>,
+    safeQuery(() => db.select({ id: brands.id, name: brands.name }).from(brands).where(sql`${brands.deletedAt} IS NULL`), 'suppliers_brands'),
+    safeQuery(() => SupplierBrandService.getAllSupplierBrandPermissions(), 'suppliers_permissions'),
+    safeQuery(() => db.select().from(supplierAddresses), 'suppliers_addresses'),
   ]);
 
   // Supplier statuses KPIs
