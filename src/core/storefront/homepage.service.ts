@@ -2,7 +2,7 @@ import { db } from '@/lib/db';
 import { salesCampaigns } from '@/lib/db/schema/catalog/promotions';
 import { products as productsTable } from '@/lib/db/schema/catalog/products';
 import { productRepository } from '../product/product.repository';
-import { getCachedFeaturedProducts, getCachedCategories } from '../performance/cache';
+import { getCachedFeaturedProducts, getCachedCategories, getOrSetCached } from '../performance/cache';
 import { ProductMapper } from '../product/product.mapper';
 import { type ProductCardModel } from '../product/product.types';
 import { PricingEngine } from '../pricing/pricing-engine';
@@ -241,24 +241,26 @@ export class HomepageService {
   }
 
   /**
-   * Aggregates homepage data feeds in parallel.
+   * Aggregates homepage data feeds in parallel with in-memory caching and request deduplication.
    */
   async getHomepageData() {
-    const [hero, featuredProducts, featuredCategories] = await Promise.all([
-      this.getHero(),
-      this.getFeaturedProducts(8),
-      this.getFeaturedCategories(),
-    ]);
+    return getOrSetCached('homepage_aggregated_data', 60 * 1000, ['homepage', 'campaigns', 'products'], async () => {
+      const [hero, featuredProducts, featuredCategories] = await Promise.all([
+        this.getHero(),
+        this.getFeaturedProducts(8),
+        this.getFeaturedCategories(),
+      ]);
 
-    // Reuse pre-fetched featured products to eliminate duplicate database roundtrip
-    const seasonalSections = await this.getSeasonalSaleSections(featuredProducts);
+      // Reuse pre-fetched featured products to eliminate duplicate database roundtrip
+      const seasonalSections = await this.getSeasonalSaleSections(featuredProducts);
 
-    return {
-      hero,
-      featuredProducts,
-      featuredCategories,
-      seasonalSections,
-    };
+      return {
+        hero,
+        featuredProducts,
+        featuredCategories,
+        seasonalSections,
+      };
+    });
   }
 }
 

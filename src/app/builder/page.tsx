@@ -13,7 +13,7 @@ import { brands } from '@/lib/db/schema/catalog/brands';
 import { collections } from '@/lib/db/schema/catalog/collections';
 import { globalAttributes } from '@/lib/db/schema/catalog/variants';
 import { productRepository } from '@/core/product/product.repository';
-import { getCachedProducts } from '@/core/performance/cache';
+import { getCachedProducts, getOrSetCached } from '@/core/performance/cache';
 import { ProductMapper } from '@/core/product/product.mapper';
 import { type ProductData } from '@/components/commerce/configurable-product-card';
 import { sql } from 'drizzle-orm';
@@ -48,52 +48,60 @@ export default async function VisualBuilderPage() {
     getNavAppearanceConfigServer(),
     getFooterConfigServer(),
     fetchHomepageVisualBuilderData(),
-    safeQuery(
-      () =>
-        db
-          .select({
-            id: categories.id,
-            name: categories.name,
-            parentId: categories.parentId,
-            slug: categories.slug,
-            imageUrl: categories.imageUrl,
-            description: categories.description,
-          })
-          .from(categories)
-          .where(sql`${categories.deletedAt} IS NULL`),
-      'builder_categories_list'
+    getOrSetCached('builder_categories_list', 120 * 1000, ['categories', 'taxonomy'], () =>
+      safeQuery(
+        () =>
+          db
+            .select({
+              id: categories.id,
+              name: categories.name,
+              parentId: categories.parentId,
+              slug: categories.slug,
+              imageUrl: categories.imageUrl,
+              description: categories.description,
+            })
+            .from(categories)
+            .where(sql`${categories.deletedAt} IS NULL`),
+        'builder_categories_list'
+      )
     ),
-    safeQuery(
-      () =>
-        db
-          .select({ id: brands.id, name: brands.name })
-          .from(brands)
-          .where(sql`${brands.deletedAt} IS NULL`),
-      'builder_brands_list'
+    getOrSetCached('builder_brands_list', 120 * 1000, ['brands', 'taxonomy'], () =>
+      safeQuery(
+        () =>
+          db
+            .select({ id: brands.id, name: brands.name })
+            .from(brands)
+            .where(sql`${brands.deletedAt} IS NULL`),
+        'builder_brands_list'
+      )
     ),
-    safeQuery(
-      () =>
-        db
-          .select({
-            id: collections.id,
-            name: collections.name,
-            slug: collections.slug,
-            imageUrl: collections.imageUrl,
-          })
-          .from(collections)
-          .where(sql`${collections.deletedAt} IS NULL`),
-      'builder_collections_list'
+    getOrSetCached('builder_collections_list', 120 * 1000, ['collections', 'taxonomy'], () =>
+      safeQuery(
+        () =>
+          db
+            .select({
+              id: collections.id,
+              name: collections.name,
+              slug: collections.slug,
+              imageUrl: collections.imageUrl,
+            })
+            .from(collections)
+            .where(sql`${collections.deletedAt} IS NULL`),
+        'builder_collections_list'
+      )
     ),
-    safeQuery(
-      () =>
-        db
-          .select({
-            id: globalAttributes.id,
-            name: globalAttributes.name,
-          })
-          .from(globalAttributes)
-          .where(sql`${globalAttributes.deletedAt} IS NULL`),
-      'builder_attributes_list'
+    getOrSetCached('builder_attributes_list', 120 * 1000, ['attributes', 'taxonomy'], () =>
+      safeQuery(
+        () =>
+          db
+            .select({
+              id: globalAttributes.id,
+              name: globalAttributes.name,
+            })
+            .from(globalAttributes)
+            .where(sql`${globalAttributes.deletedAt} IS NULL`),
+        'builder_attributes_list'
+      )
     ),
     getCachedProducts({ page: 1, limit: 50, visibility: 'admin' }).catch(() => ({ items: [] })),
   ]);

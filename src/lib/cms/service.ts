@@ -25,6 +25,8 @@ import {
   getNavAppearanceConfigServer,
   saveFooterConfigAction,
   getFooterConfigServer,
+  publishStorefrontBuilderBatchAction,
+  type PublishStorefrontPayload,
 } from '@/app/actions/cms-actions';
 
 // In-memory / client storage state keys
@@ -66,7 +68,11 @@ export async function getCmsPageConfig(slug: string = '/'): Promise<PageConfig> 
   return defaultHomepageConfig;
 }
 
-export async function saveCmsPageConfig(slug: string, config: PageConfig): Promise<boolean> {
+export async function saveCmsPageConfig(
+  slug: string,
+  config: PageConfig,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(`${STORAGE_KEY_PAGE_PREFIX}${slug}`, JSON.stringify(config));
@@ -75,7 +81,7 @@ export async function saveCmsPageConfig(slug: string, config: PageConfig): Promi
       console.error('Failed to save CMS page config to localStorage:', e);
     }
   }
-  return await saveCmsPageConfigAction(slug, config);
+  return await saveCmsPageConfigAction(slug, config, options);
 }
 
 export async function getTableConfig(tableId: string): Promise<TableConfig> {
@@ -182,7 +188,10 @@ export async function getSiteDesignTokens(): Promise<SiteDesignTokens> {
   return defaultSiteDesignTokens;
 }
 
-export async function saveSiteDesignTokens(tokens: SiteDesignTokens): Promise<boolean> {
+export async function saveSiteDesignTokens(
+  tokens: SiteDesignTokens,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY_DESIGN_TOKENS, JSON.stringify(tokens));
@@ -191,7 +200,7 @@ export async function saveSiteDesignTokens(tokens: SiteDesignTokens): Promise<bo
       console.error('Failed to save design tokens to localStorage:', e);
     }
   }
-  return await saveSiteDesignTokensAction(tokens);
+  return await saveSiteDesignTokensAction(tokens, options);
 }
 
 export async function getInstagramSettings(): Promise<InstagramSettingsConfig> {
@@ -255,7 +264,10 @@ export async function getNavAppearanceConfig(): Promise<NavAppearanceConfig> {
   return defaultNavAppearanceConfig;
 }
 
-export async function saveNavAppearanceConfig(config: NavAppearanceConfig): Promise<boolean> {
+export async function saveNavAppearanceConfig(
+  config: NavAppearanceConfig,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY_NAV_APPEARANCE, JSON.stringify(config));
@@ -264,7 +276,7 @@ export async function saveNavAppearanceConfig(config: NavAppearanceConfig): Prom
       console.error('Failed to save nav appearance to localStorage:', e);
     }
   }
-  return await saveNavAppearanceConfigAction(config);
+  return await saveNavAppearanceConfigAction(config, options);
 }
 
 export async function getFooterConfig(): Promise<FooterConfig> {
@@ -301,7 +313,10 @@ export async function getFooterConfig(): Promise<FooterConfig> {
   return defaultFooterConfig;
 }
 
-export async function saveFooterConfig(config: FooterConfig): Promise<boolean> {
+export async function saveFooterConfig(
+  config: FooterConfig,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY_FOOTER, JSON.stringify(config));
@@ -310,5 +325,30 @@ export async function saveFooterConfig(config: FooterConfig): Promise<boolean> {
       console.error('Failed to save footer config to localStorage:', e);
     }
   }
-  return await saveFooterConfigAction(config);
+  return await saveFooterConfigAction(config, options);
+}
+
+export async function publishStorefrontBatch(
+  payload: PublishStorefrontPayload
+): Promise<{ success: boolean; error?: string }> {
+  if (typeof window !== 'undefined') {
+    try {
+      if (payload.pageConfig) {
+        localStorage.setItem(`${STORAGE_KEY_PAGE_PREFIX}${payload.slug || '/'}`, JSON.stringify(payload.pageConfig));
+      }
+      if (payload.themeTokens) {
+        localStorage.setItem(STORAGE_KEY_DESIGN_TOKENS, JSON.stringify(payload.themeTokens));
+      }
+      if (payload.navConfig) {
+        localStorage.setItem(STORAGE_KEY_NAV_APPEARANCE, JSON.stringify(payload.navConfig));
+      }
+      if (payload.footerConfig) {
+        localStorage.setItem(STORAGE_KEY_FOOTER, JSON.stringify(payload.footerConfig));
+      }
+      window.dispatchEvent(new Event('cms-config-updated'));
+    } catch (e) {
+      console.warn('Failed to mirror to localStorage:', e);
+    }
+  }
+  return await publishStorefrontBuilderBatchAction(payload);
 }

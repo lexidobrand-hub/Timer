@@ -49,8 +49,21 @@ if (cmsMemoryCache.size === 0) {
 }
 
 export function invalidateCmsCache(key?: string) {
-  // Clear the in-memory cache completely to guarantee fresh state across all components
-  cmsMemoryCache.clear();
+  if (key) {
+    cmsMemoryCache.delete(key);
+    cmsMemoryCache.delete(`page_config_${key}`);
+    cmsMemoryCache.delete(`page_config_${key.startsWith('/') ? key : `/${key}`}`);
+  } else {
+    cmsMemoryCache.clear();
+  }
+}
+
+export function primeCmsCache(key: string, value: unknown) {
+  if (!key || value === undefined) return;
+  cmsMemoryCache.set(key, {
+    value,
+    expiresAt: Date.now() + CMS_CACHE_TTL,
+  });
 }
 
 /**

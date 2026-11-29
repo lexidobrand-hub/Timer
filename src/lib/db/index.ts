@@ -93,15 +93,15 @@ const isServerless = Boolean(
   process.env.NETLIFY
 );
 
-// Adaptive connection pool sizing: 5 per serverless instance to allow parallel Promise.all queries, 10 in dev/VPS
+// Adaptive connection pool sizing: 3 per serverless instance to prevent exhausting Supabase pooler slots, 10 in dev/VPS
 const maxConnections = process.env.DATABASE_POOL_MAX
   ? parseInt(process.env.DATABASE_POOL_MAX, 10)
   : isServerless
-  ? 5
+  ? 3
   : 10;
 
-// Maintain idle connection for 15s in serverless (frees pooled slots on Supabase), 120s in dev
-const idleTimeout = isServerless ? 15 : 120;
+// Maintain idle connection for 8s in serverless (rapidly frees pooled slots on Supabase), 60s in dev
+const idleTimeout = isServerless ? 8 : 60;
 
 // Establish a singleton connection pool optimized for low-latency with Supabase Transaction pooler
 const globalForDb = globalThis as unknown as { client: ReturnType<typeof postgres> | undefined };
@@ -110,8 +110,8 @@ const client =
   postgres(databaseUrl, {
     max: maxConnections,
     idle_timeout: idleTimeout,
-    max_lifetime: 1800,
-    connect_timeout: 15,
+    max_lifetime: 300, // Recycle connections every 5m to avoid stale socket accumulation
+    connect_timeout: 10,
     timeout: 10, // Max query execution timeout in seconds - prevents Vercel serverless functions from hanging for 300s
     prepare: false, // Mandatory for Supabase PGBouncer transaction pooler (port 6543)
   });

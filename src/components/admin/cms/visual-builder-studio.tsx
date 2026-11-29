@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { PageConfig, AnySectionConfig, SiteDesignTokens, FooterConfig, defaultFooterConfig } from '@/types/cms';
 import { NavAppearanceConfig, defaultNavAppearanceConfig } from '@/types/navigation-appearance';
-import { saveCmsPageConfig, saveSiteDesignTokens, saveNavAppearanceConfig, saveFooterConfig } from '@/lib/cms/service';
+import { saveCmsPageConfig, saveSiteDesignTokens, saveNavAppearanceConfig, saveFooterConfig, publishStorefrontBatch } from '@/lib/cms/service';
 import { useThemeVariables } from '@/providers/ThemeVariableProvider';
 import { BuilderPreviewCanvas, type DeviceViewport } from './builder-preview-canvas';
 import { SECTION_REGISTRY, RegistryEntry } from '@/lib/cms/registry';
@@ -218,77 +218,120 @@ export function VisualBuilderStudio({
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const themeSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const navSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const footerSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
   const handlePublish = async () => {
     setIsSaving(true);
+    // Cancel any pending debounced draft saves so they don't overwrite or race
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    if (themeSaveTimeoutRef.current) clearTimeout(themeSaveTimeoutRef.current);
+    if (navSaveTimeoutRef.current) clearTimeout(navSaveTimeoutRef.current);
+    if (footerSaveTimeoutRef.current) clearTimeout(footerSaveTimeoutRef.current);
+
     try {
-      if (pageConfig) {
-        await saveCmsPageConfig('/', pageConfig);
+      const res = await publishStorefrontBatch({
+        slug: '/',
+        pageConfig,
+        themeTokens,
+        navConfig,
+        footerConfig,
+      });
+
+      if (res.success) {
+        setSavedSuccess(true);
+        toast.success('Storefront Sections, Navigation, Footer & Theme Published Successfully!');
+        setTimeout(() => setSavedSuccess(false), 3000);
+      } else {
+        toast.error(res.error || 'Failed to publish storefront changes');
       }
-      if (themeTokens) {
-        await saveSiteDesignTokens(themeTokens);
-        applyLiveTheme(themeTokens);
-      }
-      if (navConfig) {
-        await saveNavAppearanceConfig(navConfig);
-      }
-      if (footerConfig) {
-        await saveFooterConfig(footerConfig);
-      }
-      setSavedSuccess(true);
-      toast.success('Storefront Sections, Navigation, Footer & Theme Published Successfully!');
-      setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
+      console.error('Failed to publish storefront changes:', err);
       toast.error('Failed to publish storefront changes');
     } finally {
       setIsSaving(false);
     }
   };
 
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const themeSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
   const persistPageConfigDebounced = (updated: PageConfig) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('cms_page_config_/', JSON.stringify(updated));
+      } catch (_) {}
+    }
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
     }
+    // Sync draft in background without revalidating storefront paths
     saveTimeoutRef.current = setTimeout(() => {
-      saveCmsPageConfig('/', updated).catch(console.error);
-    }, 500);
+      saveCmsPageConfig('/', updated, { revalidate: false }).catch(console.error);
+    }, 3500);
   };
 
   const handleColorChange = (key: keyof SiteDesignTokens, val: string) => {
     const updated = { ...themeTokens, [key]: val };
     setThemeTokens(updated);
     applyLiveTheme(updated);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('cms_design_tokens', JSON.stringify(updated));
+      } catch (_) {}
+    }
     if (themeSaveTimeoutRef.current) {
       clearTimeout(themeSaveTimeoutRef.current);
     }
     themeSaveTimeoutRef.current = setTimeout(() => {
-      saveSiteDesignTokens(updated).catch(console.error);
-    }, 500);
+      saveSiteDesignTokens(updated, { revalidate: false }).catch(console.error);
+    }, 3500);
   };
 
   const handlePresetSelect = (preset: ThemePreset) => {
     setThemeTokens(preset.tokens);
     applyLiveTheme(preset.tokens);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('cms_design_tokens', JSON.stringify(preset.tokens));
+      } catch (_) {}
+    }
     if (themeSaveTimeoutRef.current) {
       clearTimeout(themeSaveTimeoutRef.current);
     }
     themeSaveTimeoutRef.current = setTimeout(() => {
-      saveSiteDesignTokens(preset.tokens).catch(console.error);
-    }, 500);
+      saveSiteDesignTokens(preset.tokens, { revalidate: false }).catch(console.error);
+    }, 3500);
     toast.success(`Applied "${preset.name}" Theme Preset!`);
   };
 
-  const footerSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const handleNavConfigChange = (updated: NavAppearanceConfig) => {
+    setNavConfig(updated);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('cms_nav_appearance', JSON.stringify(updated));
+      } catch (_) {}
+    }
+    if (navSaveTimeoutRef.current) {
+      clearTimeout(navSaveTimeoutRef.current);
+    }
+    navSaveTimeoutRef.current = setTimeout(() => {
+      saveNavAppearanceConfig(updated, { revalidate: false }).catch(console.error);
+    }, 3500);
+  };
+
   const handleFooterConfigChange = (updated: FooterConfig) => {
     setFooterConfig(updated);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('cms_footer_config', JSON.stringify(updated));
+      } catch (_) {}
+    }
     if (footerSaveTimeoutRef.current) {
       clearTimeout(footerSaveTimeoutRef.current);
     }
     footerSaveTimeoutRef.current = setTimeout(() => {
-      saveFooterConfig(updated).catch(console.error);
-    }, 600);
+      saveFooterConfig(updated, { revalidate: false }).catch(console.error);
+    }, 3500);
   };
 
   const handleAddRegistrySection = (entry: RegistryEntry) => {
@@ -901,7 +944,7 @@ export function VisualBuilderStudio({
           {activeTab === 'nav' && (
             <NavEditorPanel
               config={navConfig}
-              onChange={setNavConfig}
+              onChange={handleNavConfigChange}
               previewMegamenuCategory={previewMegamenuCategory}
               onPreviewMegamenuChange={setPreviewMegamenuCategory}
             />

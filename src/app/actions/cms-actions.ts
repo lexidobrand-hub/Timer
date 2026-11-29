@@ -11,8 +11,9 @@ import { type ProductCardModel } from '@/core/product/product.types';
 
 import { db } from '@/lib/db';
 import { cmsSiteSettings } from '@/lib/db/schema/cms';
-import { eq } from 'drizzle-orm';
-import { invalidateCmsCache } from '@/lib/cms/cms-server';
+import { eq, sql } from 'drizzle-orm';
+import { invalidateCmsCache, primeCmsCache } from '@/lib/cms/cms-server';
+import { invalidateCacheTag } from '@/core/performance/cache';
 
 const CMS_STORAGE_PATH = path.join(process.cwd(), 'src', 'lib', 'cms', 'cms-storage.json');
 
@@ -52,10 +53,109 @@ export async function getCmsPageConfigServer(slug: string = '/'): Promise<PageCo
   return defaultHomepageConfig;
 }
 
+export interface PublishStorefrontPayload {
+  slug?: string;
+  pageConfig?: PageConfig;
+  themeTokens?: SiteDesignTokens;
+  navConfig?: NavAppearanceConfig;
+  footerConfig?: FooterConfig;
+}
+
+/**
+ * High-performance atomic batch publisher for Visual Studio & CMS.
+ * Saves all storefront settings (Sections, Theme Tokens, Navigation, Footer) in ONE single
+ * database query and primes the in-memory cache directly, eliminating round-trips and
+ * triggering revalidatePath exactly once.
+ */
+export async function publishStorefrontBuilderBatchAction(
+  payload: PublishStorefrontPayload
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const slug = payload.slug || '/';
+    const now = new Date();
+    const rowsToUpsert: Array<{ key: string; value: any; updatedAt: Date }> = [];
+
+    if (payload.pageConfig) {
+      const pageKey = `page_config_${slug}`;
+      rowsToUpsert.push({ key: pageKey, value: payload.pageConfig, updatedAt: now });
+      primeCmsCache(pageKey, payload.pageConfig);
+    }
+
+    if (payload.themeTokens) {
+      rowsToUpsert.push({ key: 'design_tokens', value: payload.themeTokens, updatedAt: now });
+      primeCmsCache('design_tokens', payload.themeTokens);
+    }
+
+    if (payload.navConfig) {
+      rowsToUpsert.push({ key: 'nav_appearance', value: payload.navConfig, updatedAt: now });
+      primeCmsCache('nav_appearance', payload.navConfig);
+    }
+
+    if (payload.footerConfig) {
+      rowsToUpsert.push({ key: 'footer_config', value: payload.footerConfig, updatedAt: now });
+      primeCmsCache('footer_config', payload.footerConfig);
+    }
+
+    // 1. Authoritative Primary Sync in ONE single atomic multi-row query
+    if (db && rowsToUpsert.length > 0) {
+      try {
+        await db
+          .insert(cmsSiteSettings)
+          .values(rowsToUpsert)
+          .onConflictDoUpdate({
+            target: cmsSiteSettings.key,
+            set: {
+              value: sql`excluded.value`,
+              updatedAt: sql`excluded.updated_at`,
+            },
+          });
+      } catch (dbErr) {
+        console.warn('publishStorefrontBuilderBatchAction DB sync warning:', dbErr);
+      }
+    }
+
+    // 2. Local dev filesystem mirror (non-Vercel dev only)
+    if (!process.env.VERCEL && process.env.NODE_ENV !== 'production') {
+      try {
+        let existingData: Record<string, any> = {};
+        if (fs.existsSync(CMS_STORAGE_PATH)) {
+          try {
+            existingData = JSON.parse(fs.readFileSync(CMS_STORAGE_PATH, 'utf-8'));
+          } catch {
+            existingData = {};
+          }
+        }
+        if (payload.pageConfig) existingData[slug] = payload.pageConfig;
+        if (payload.themeTokens) existingData.site_design_tokens = payload.themeTokens;
+        if (payload.navConfig) existingData.nav_appearance = payload.navConfig;
+        if (payload.footerConfig) existingData.footer_config = payload.footerConfig;
+        fs.writeFileSync(CMS_STORAGE_PATH, JSON.stringify(existingData, null, 2), 'utf-8');
+      } catch (fsErr) {
+        console.warn('publishStorefrontBuilderBatchAction disk mirror skipped:', fsErr);
+      }
+    }
+
+    // 3. Invalidate homepage aggregated cache & revalidate storefront route ONCE
+    invalidateCacheTag('homepage');
+    revalidatePath('/');
+    revalidatePath('/', 'layout');
+
+    return { success: true };
+  } catch (err: any) {
+    console.error('publishStorefrontBuilderBatchAction error:', err);
+    return { success: false, error: err?.message || 'Failed to publish storefront configuration.' };
+  }
+}
+
 /**
  * Saves PageConfig both to Database (Authoritative) and server filesystem (Dev mirror).
+ * By default, does NOT trigger heavy storefront revalidation during draft auto-saves.
  */
-export async function saveCmsPageConfigAction(slug: string, config: PageConfig): Promise<boolean> {
+export async function saveCmsPageConfigAction(
+  slug: string,
+  config: PageConfig,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   try {
     const dbKey = `page_config_${slug}`;
 
@@ -99,10 +199,14 @@ export async function saveCmsPageConfigAction(slug: string, config: PageConfig):
       }
     }
 
-    // 3. Flush in-memory cache and revalidate storefront route
-    invalidateCmsCache(slug);
-    revalidatePath('/');
-    revalidatePath('/', 'layout');
+    // 3. Prime in-memory cache directly with new value
+    primeCmsCache(dbKey, config);
+
+    // 4. Only revalidate if explicitly requested (e.g. on manual publish)
+    if (options?.revalidate === true) {
+      revalidatePath('/');
+      revalidatePath('/', 'layout');
+    }
     return true;
   } catch (err) {
     console.error('saveCmsPageConfigAction error:', err);
@@ -113,7 +217,10 @@ export async function saveCmsPageConfigAction(slug: string, config: PageConfig):
 /**
  * Saves Site Design Tokens with full Database Sync.
  */
-export async function saveSiteDesignTokensAction(tokens: SiteDesignTokens): Promise<boolean> {
+export async function saveSiteDesignTokensAction(
+  tokens: SiteDesignTokens,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   try {
     // 1. Authoritative Primary Sync to Database
     if (db) {
@@ -155,9 +262,12 @@ export async function saveSiteDesignTokensAction(tokens: SiteDesignTokens): Prom
       }
     }
 
-    invalidateCmsCache('design_tokens');
-    revalidatePath('/');
-    revalidatePath('/', 'layout');
+    primeCmsCache('design_tokens', tokens);
+
+    if (options?.revalidate === true) {
+      revalidatePath('/');
+      revalidatePath('/', 'layout');
+    }
     return true;
   } catch (err) {
     console.error('saveSiteDesignTokensAction error:', err);
@@ -168,7 +278,10 @@ export async function saveSiteDesignTokensAction(tokens: SiteDesignTokens): Prom
 /**
  * Saves Storefront Navigation Appearance with full Database & Disk Sync.
  */
-export async function saveNavAppearanceConfigAction(config: NavAppearanceConfig): Promise<boolean> {
+export async function saveNavAppearanceConfigAction(
+  config: NavAppearanceConfig,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   try {
     // 1. Authoritative Primary Sync to Database
     if (db) {
@@ -210,8 +323,11 @@ export async function saveNavAppearanceConfigAction(config: NavAppearanceConfig)
       }
     }
 
-    invalidateCmsCache('nav_appearance');
-    revalidatePath('/', 'layout');
+    primeCmsCache('nav_appearance', config);
+
+    if (options?.revalidate === true) {
+      revalidatePath('/', 'layout');
+    }
     return true;
   } catch (err) {
     console.error('saveNavAppearanceConfigAction error:', err);
@@ -270,7 +386,10 @@ export async function getNavAppearanceConfigServer(): Promise<NavAppearanceConfi
 /**
  * Saves Storefront Footer Configuration with full Database & Disk Sync.
  */
-export async function saveFooterConfigAction(config: FooterConfig): Promise<boolean> {
+export async function saveFooterConfigAction(
+  config: FooterConfig,
+  options?: { revalidate?: boolean }
+): Promise<boolean> {
   try {
     // 1. Authoritative Primary Sync to Database
     if (db) {
@@ -312,8 +431,11 @@ export async function saveFooterConfigAction(config: FooterConfig): Promise<bool
       }
     }
 
-    invalidateCmsCache('footer_config');
-    revalidatePath('/', 'layout');
+    primeCmsCache('footer_config', config);
+
+    if (options?.revalidate === true) {
+      revalidatePath('/', 'layout');
+    }
     return true;
   } catch (err) {
     console.error('saveFooterConfigAction error:', err);
