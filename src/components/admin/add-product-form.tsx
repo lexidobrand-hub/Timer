@@ -31,6 +31,7 @@ import {
   Barcode,
 } from 'lucide-react';
 import { BarcodeSvg } from '@/components/admin/barcode-svg';
+import { BarcodeScannerModal } from '@/components/admin/barcode-scanner-modal';
 
 interface AddProductFormProps {
   categories: { id: string; name: string; parentId?: string | null }[];
@@ -42,6 +43,7 @@ export function AddProductForm({ categories, brands, redirectOnSuccess }: AddPro
   const router = useRouter();
   const [productType, setProductType] = React.useState<'simple' | 'variant'>('simple');
   const [isPending, startTransition] = React.useTransition();
+  const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = React.useState(false);
 
   // Local lists for categories & brands to allow direct additions
   const [categoriesList, setCategoriesList] = React.useState(categories);
@@ -774,14 +776,24 @@ export function AddProductForm({ categories, brands, redirectOnSuccess }: AddPro
                     <Barcode className="w-3.5 h-3.5 text-slate-600" />
                     <span>Barcode / UPC / EAN</span>
                   </label>
-                  <button
-                    type="button"
-                    onClick={handleAutoGenerateBarcode}
-                    className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer transition"
-                    title="Generate standard retail barcode"
-                  >
-                    <Wand2 className="w-3.5 h-3.5" /> Auto Barcode
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsBarcodeScannerOpen(true)}
+                      className="text-[11px] font-bold text-slate-800 hover:text-slate-950 flex items-center gap-1 cursor-pointer transition px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200"
+                      title="Scan packaging barcode with camera"
+                    >
+                      <Barcode className="w-3 h-3 text-indigo-600" /> Scan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAutoGenerateBarcode}
+                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer transition px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100"
+                      title="Generate standard retail barcode"
+                    >
+                      <Wand2 className="w-3 h-3" /> Auto
+                    </button>
+                  </div>
                 </div>
                 <input
                   type="text"
@@ -976,6 +988,36 @@ export function AddProductForm({ categories, brands, redirectOnSuccess }: AddPro
           </Card>
         </div>
       </div>
+
+      {/* Floating Bottom Action Bar for Instant Reachability on All Devices */}
+      <div className="sticky bottom-0 inset-x-0 z-30 p-3.5 sm:p-4 bg-white/95 backdrop-blur-md border border-slate-200 shadow-xl rounded-lg flex items-center justify-between gap-3 mt-4">
+        <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
+          <span className="font-bold text-slate-900 truncate max-w-[180px] sm:max-w-xs">{name || 'New Catalog Item'}</span>
+          {price && <span className="font-mono text-emerald-600 font-bold shrink-0">• ₹{price}</span>}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="submit"
+            disabled={isPending}
+            className="h-10 px-5 bg-slate-950 text-white hover:bg-slate-900 font-extrabold text-xs uppercase tracking-wider rounded-lg shadow-sm cursor-pointer flex items-center gap-2"
+          >
+            <ShoppingBag className="w-4 h-4 text-emerald-400" />
+            <span>{isPending ? 'Publishing...' : 'Create & Publish Product'}</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Integrated Barcode Scanner Modal */}
+      <BarcodeScannerModal
+        open={isBarcodeScannerOpen}
+        onOpenChange={setIsBarcodeScannerOpen}
+        onScan={(scanned) => {
+          setBarcode(scanned);
+          setIsBarcodeScannerOpen(false);
+        }}
+        title="Scan Product Barcode"
+        description="Scan product packaging barcode or enter SKU."
+      />
     </form>
   );
 }

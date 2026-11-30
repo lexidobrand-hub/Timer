@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { profiles } from '@/lib/db/schema/auth';
 import { eq, or } from 'drizzle-orm';
 
-function withTimeout<T>(promise: Promise<T>, ms = 2500): Promise<T | null> {
+function withTimeout<T>(promise: Promise<T>, ms = 6000): Promise<T | null> {
   return Promise.race([
     promise,
     new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
@@ -13,12 +13,12 @@ function withTimeout<T>(promise: Promise<T>, ms = 2500): Promise<T | null> {
 
 /**
  * Retrieves the current authenticated user metadata from the active session.
- * Uses React request-memoization (cache) with a 2.5s timeout guard to prevent UI hanging.
+ * Uses React request-memoization (cache) with a 6s timeout guard to prevent UI hanging.
  */
 export const getCurrentUser = cache(async () => {
   try {
     const supabase = await createClient();
-    const userResult = await withTimeout(supabase.auth.getUser(), 2500);
+    const userResult = await withTimeout(supabase.auth.getUser(), 6000);
     if (!userResult || userResult.error || !userResult.data?.user) return null;
     return userResult.data.user;
   } catch (err) {
@@ -102,7 +102,7 @@ export const getCurrentProfile = cache(async () => {
     const supabase = await createClient();
     const profileResult = (await withTimeout(
       Promise.resolve(supabase.from('profiles').select('*').eq('id', user.id).single()),
-      2500
+      6000
     )) as any;
 
     if (!profileResult || profileResult.error || !profileResult.data) {

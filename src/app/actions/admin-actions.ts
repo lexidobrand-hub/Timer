@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { inventory } from '@/lib/db/schema/inventory';
 import { productVariants } from '@/lib/db/schema/catalog/variants';
 import { orderRepository } from '@/core/order/order.repository';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
 
 /**
@@ -358,6 +358,100 @@ export async function updateOrderShippingAddressAction(
   } catch (err: any) {
     console.error('Failed to update order address:', err);
     return { success: false, error: err.message || 'Failed to update order shipping address.' };
+  }
+}
+
+/**
+ * High-performance indexed barcode & SKU lookup action across Orders, Line Items, and Variant Barcodes.
+ * Enables instant matching of physical parcel labels, packing slips, AWB numbers, and item barcodes.
+ */
+export async function searchOrderByBarcodeAction(barcodeOrCode: string): Promise<{
+  success: boolean;
+  order?: any;
+  error?: string;
+}> {
+  try {
+    const clean = barcodeOrCode.trim();
+    if (!clean) {
+      return { success: false, error: 'Scan code cannot be empty.' };
+    }
+    const cleanLower = clean.toLowerCase();
+
+    // 1. Direct match by orderNumber, id, or AWB in shippingAddress JSON
+    const matchedOrders = await db
+      .select()
+      .from(orders)
+      .where(
+        sql`LOWER(${orders.orderNumber}) = ${cleanLower} OR LOWER(${orders.id}::text) = ${cleanLower} OR LOWER(COALESCE(${orders.shippingAddress}->'tracking'->>'awb', '')) = ${cleanLower}`
+      )
+      .limit(1);
+
+    let targetOrder = matchedOrders[0] || null;
+
+    // 2. If not matched by order/AWB, match by item SKU or variant barcode
+    if (!targetOrder) {
+      const matchedItems = await db
+        .select({ orderId: orderItems.orderId })
+        .from(orderItems)
+        .where(sql`LOWER(${orderItems.sku}) = ${cleanLower}`)
+        .limit(1);
+
+      if (matchedItems.length > 0) {
+        const [ord] = await db
+          .select()
+          .from(orders)
+          .where(eq(orders.id, matchedItems[0].orderId))
+          .limit(1);
+        targetOrder = ord || null;
+      }
+    }
+
+    // 3. If still not matched, check productVariants table by barcode
+    if (!targetOrder) {
+      const matchedVariants = await db
+        .select({ id: productVariants.id })
+        .from(productVariants)
+        .where(sql`LOWER(${productVariants.barcode}) = ${cleanLower}`)
+        .limit(1);
+
+      if (matchedVariants.length > 0) {
+        const itemsWithVar = await db
+          .select({ orderId: orderItems.orderId })
+          .from(orderItems)
+          .where(eq(orderItems.variantId, matchedVariants[0].id))
+          .limit(1);
+
+        if (itemsWithVar.length > 0) {
+          const [ord] = await db
+            .select()
+            .from(orders)
+            .where(eq(orders.id, itemsWithVar[0].orderId))
+            .limit(1);
+          targetOrder = ord || null;
+        }
+      }
+    }
+
+    if (!targetOrder) {
+      return { success: false, error: `No order found matching "${clean}".` };
+    }
+
+    // Attach full order items for order detail view
+    const items = await db
+      .select()
+      .from(orderItems)
+      .where(eq(orderItems.orderId, targetOrder.id));
+
+    return {
+      success: true,
+      order: {
+        ...targetOrder,
+        items: items || [],
+      },
+    };
+  } catch (err: any) {
+    console.error('searchOrderByBarcodeAction failure:', err);
+    return { success: false, error: err?.message || 'Database search failed.' };
   }
 }
 

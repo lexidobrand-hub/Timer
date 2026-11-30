@@ -225,8 +225,8 @@ export function TicketDetailModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl p-0 overflow-hidden bg-white text-slate-900 border border-slate-200 rounded-lg shadow-2xl">
-        <DialogHeader className="p-5 border-b border-slate-100 bg-slate-50/80 flex flex-row items-center justify-between">
+      <DialogContent className="max-w-4xl w-[calc(100vw-1.5rem)] p-0 overflow-hidden bg-white text-slate-900 border border-slate-200 rounded-lg shadow-2xl max-h-[92dvh] flex flex-col">
+        <DialogHeader className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/80 flex flex-row items-center justify-between shrink-0 pr-12">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-400">
@@ -244,9 +244,9 @@ export function TicketDetailModal({
           </div>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 max-h-[75vh] overflow-hidden">
+        <div className="grid grid-cols-1 md:grid-cols-3 overflow-y-auto flex-1 min-h-0">
           {/* Main Left: Conversation & Reply Box (2 cols) */}
-          <div className="md:col-span-2 flex flex-col border-b md:border-b-0 md:border-r border-slate-100 overflow-hidden bg-white">
+          <div className="md:col-span-2 flex flex-col border-b md:border-b-0 md:border-r border-slate-100 bg-white min-h-0">
             {/* Conversation Messages Thread */}
             <div className="flex-1 p-5 overflow-y-auto space-y-4 max-h-[460px] bg-slate-50/30">
               {isLoadingDetails ? (

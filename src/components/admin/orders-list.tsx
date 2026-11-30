@@ -1,7 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { updateOrderStatusAction, shipOrderWithShiprocketAction } from '@/app/actions/admin-actions';
+import {
+  updateOrderStatusAction,
+  shipOrderWithShiprocketAction,
+  searchOrderByBarcodeAction,
+} from '@/app/actions/admin-actions';
 import { DataTable, type ColumnDef, type FilterConfig } from '@/components/admin/data-table';
 import { Truck, ExternalLink, Eye, Barcode, Printer } from 'lucide-react';
 import { toast } from 'sonner';
@@ -58,11 +62,12 @@ export function OrdersList({
     return orders.find((o) => o.id === selectedOrder.id) || selectedOrder;
   }, [orders, selectedOrder]);
 
-  const handleGlobalBarcodeScan = (scannedCode: string) => {
+  const handleGlobalBarcodeScan = async (scannedCode: string) => {
     const clean = scannedCode.trim().toLowerCase();
     if (!clean) return;
 
-    const matched = tableData.find((o) => {
+    // 1. Fast local cache lookup (0 network roundtrips)
+    const localMatched = tableData.find((o) => {
       const orderNum = (o.orderNumber || '').toLowerCase();
       const id = (o.id || '').toLowerCase();
       const awb = ((o.shippingAddress as any)?.tracking?.awb || '').toLowerCase();
@@ -76,12 +81,32 @@ export function OrdersList({
       return orderNum === clean || id === clean || awb === clean || email === clean || hasItem;
     });
 
-    if (matched) {
-      setSelectedOrder(matched);
+    if (localMatched) {
+      setSelectedOrder(localMatched);
       setGlobalScannerOpen(false);
-      toast.success(`Found Order ${matched.orderNumber}`);
-    } else {
-      toast.error(`No order found matching barcode "${scannedCode}".`);
+      toast.success(`Found Order ${localMatched.orderNumber}`);
+      return;
+    }
+
+    // 2. High-performance server lookup for unpaginated orders, AWBs, and item barcodes
+    try {
+      const res = await searchOrderByBarcodeAction(scannedCode);
+      if (res.success && res.order) {
+        const foundOrder = res.order;
+        setSelectedOrder(foundOrder);
+        setOrders((prev) => {
+          if (!prev.some((o) => o.id === foundOrder.id)) {
+            return [foundOrder, ...prev];
+          }
+          return prev;
+        });
+        setGlobalScannerOpen(false);
+        toast.success(`Found Order ${foundOrder.orderNumber || foundOrder.id.slice(0, 8)}`);
+      } else {
+        toast.error(`No order found matching "${scannedCode}".`);
+      }
+    } catch {
+      toast.error(`No order found matching "${scannedCode}".`);
     }
   };
 

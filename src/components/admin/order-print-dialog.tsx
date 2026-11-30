@@ -189,9 +189,9 @@ export function OrderPrintDialog({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <style dangerouslySetInnerHTML={{ __html: printStyles }} />
-      <DialogContent className="max-w-5xl p-0 overflow-hidden bg-white text-slate-900 border border-slate-200 rounded-none shadow-2xl">
+      <DialogContent className="max-w-5xl w-[calc(100vw-1.5rem)] p-0 overflow-hidden bg-white text-slate-900 border border-slate-200 rounded-lg shadow-2xl max-h-[92dvh] flex flex-col">
         {/* Top Control Bar (Never Printed) */}
-        <DialogHeader className="p-3.5 sm:p-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-3 no-print">
+        <DialogHeader className="p-3.5 sm:p-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0 no-print pr-12">
           <div className="flex items-center gap-2">
             <span className="p-1 rounded bg-slate-900 text-white">
               <Printer className="w-3.5 h-3.5" />
@@ -296,7 +296,7 @@ export function OrderPrintDialog({
         </DialogHeader>
 
         {/* Printable Canvas Area (Simulated Desk Preview with Zoom Scaling) */}
-        <div className="p-4 sm:p-6 max-h-[78vh] overflow-y-auto bg-slate-200/75 flex justify-center print-container">
+        <div className="p-4 sm:p-6 flex-1 overflow-y-auto bg-slate-200/75 flex justify-center print-container min-h-0">
           {/* ========================================================= */}
           {/* 1. WAREHOUSE PACKING SLIP & PICK LIST                     */}
           {/* ========================================================= */}

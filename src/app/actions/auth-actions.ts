@@ -101,7 +101,43 @@ export async function registerAction(formData: FormData): Promise<{ success: boo
   try {
     const supabase = await createClient();
     
-    // 1. Sign up user in Supabase Auth
+    // 1. Resolve redirect origin for confirmation emails
+    let origin = '';
+    try {
+      const headerList = await headers();
+      const forwardedHost = headerList.get('x-forwarded-host');
+      const host = forwardedHost || headerList.get('host');
+      const proto =
+        headerList.get('x-forwarded-proto') ||
+        (host && !host.includes('localhost') && !host.includes('127.0.0.1') ? 'https' : 'http');
+      if (host) {
+        origin = `${proto}://${host}`;
+      }
+    } catch {
+      // Ignore header read failure
+    }
+
+    if (
+      process.env.NODE_ENV === 'production' ||
+      Boolean(process.env.VERCEL) ||
+      origin.includes('lexido.in')
+    ) {
+      if (!origin || origin.includes('localhost') || origin.includes('127.0.0.1') || origin.includes('lexido.in')) {
+        origin = 'https://lexido.in';
+      }
+    } else {
+      if (!origin || origin.includes('localhost')) {
+        const envAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+        if (envAppUrl && !envAppUrl.includes('localhost')) {
+          origin = envAppUrl;
+        } else if (!origin) {
+          origin = 'http://localhost:3000';
+        }
+      }
+    }
+    origin = origin.replace(/\/+$/, '');
+
+    // 2. Sign up user in Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -109,6 +145,7 @@ export async function registerAction(formData: FormData): Promise<{ success: boo
         data: {
           full_name: fullName,
         },
+        emailRedirectTo: `${origin}/auth/callback?next=/account`,
       },
     });
 
@@ -200,21 +237,33 @@ export async function forgotPasswordAction(formData: FormData): Promise<{ succes
       }
     }
 
-    // 3. Fallback to production environment variables if origin is empty or points to localhost
-    if (!origin || origin.includes('localhost')) {
-      const envAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-      const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
-        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-        : process.env.VERCEL_URL
-        ? `https://${process.env.VERCEL_URL}`
-        : null;
+    // 3. Fallback to production environment variables and canonical domain
+    const isProduction =
+      process.env.NODE_ENV === 'production' ||
+      Boolean(process.env.VERCEL) ||
+      origin.includes('lexido.in');
 
-      if (envAppUrl && !envAppUrl.includes('localhost')) {
-        origin = envAppUrl;
-      } else if (vercelUrl) {
-        origin = vercelUrl;
-      } else if (!origin && envAppUrl) {
-        origin = envAppUrl;
+    if (isProduction) {
+      // In production or hosted preview, NEVER default to localhost
+      if (!origin || origin.includes('localhost') || origin.includes('127.0.0.1') || origin.includes('lexido.in')) {
+        origin = 'https://lexido.in';
+      }
+    } else {
+      if (!origin || origin.includes('localhost')) {
+        const envAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+        const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+          ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+          : process.env.VERCEL_URL
+          ? `https://${process.env.VERCEL_URL}`
+          : null;
+
+        if (envAppUrl && !envAppUrl.includes('localhost')) {
+          origin = envAppUrl;
+        } else if (vercelUrl) {
+          origin = vercelUrl;
+        } else if (!origin && envAppUrl) {
+          origin = envAppUrl;
+        }
       }
     }
 

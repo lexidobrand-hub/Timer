@@ -120,8 +120,19 @@ export function AuthView({
       setServerError(null);
 
       const supabase = createClient();
-      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      let origin = typeof window !== 'undefined' ? window.location.origin : '';
       
+      // In production or on deployed domains, force canonical https://lexido.in
+      if (!origin || origin.includes('localhost') || origin.includes('127.0.0.1')) {
+        if (process.env.NODE_ENV === 'production') {
+          origin = 'https://lexido.in';
+        }
+      } else if (origin.includes('lexido.in')) {
+        // Canonicalize to apex https://lexido.in so it matches the wildcard https://lexido.in/** in Supabase
+        origin = 'https://lexido.in';
+      }
+      origin = origin.replace(/\/+$/, '');
+
       // Ensure redirect URL is safe
       const safeRedirect = redirectUrl.startsWith('/') && !redirectUrl.startsWith('//')
         ? redirectUrl
@@ -259,14 +270,14 @@ export function AuthView({
                 </span>
               </button>
 
-              {/* Apple Button - Supabase OAuth */}
+              {/* Apple Button - Supabase OAuth (Temporarily hidden per user request) */}
+              {/*
               <button
                 type="button"
                 onClick={() => handleOAuthSignIn('apple')}
                 disabled={isOAuthPending !== null || isPending}
                 className="w-full h-12 bg-foreground hover:opacity-90 text-background font-bold text-[11px] sm:text-xs uppercase tracking-[0.2em] flex items-center justify-center transition-all cursor-pointer rounded-none disabled:opacity-50"
               >
-                {/* Apple SVG */}
                 <svg className="w-4 h-4 mr-2.5 fill-current shrink-0" viewBox="0 0 170 170">
                   <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.16-1.9-14.42-6.08-3.7-3.04-7.58-7.71-11.65-14.01-6.73-10.43-12.06-22.18-15.98-35.25-3.92-13.07-5.88-25.21-5.88-36.42 0-14.46 3.48-26.41 10.44-35.85 6.96-9.44 15.66-14.28 26.1-14.52 4.9.11 10.33 1.3 16.29 3.59 5.96 2.29 9.89 3.5 11.78 3.63 2.07-.13 6.09-1.39 12.06-3.79 5.97-2.4 11.2-3.5 15.69-3.32 12.63.76 22.84 5.44 30.64 14.03-10.98 6.64-16.37 15.77-16.16 27.4.22 9.14 3.81 16.86 10.78 23.17 6.96 6.31 15.22 9.89 24.79 10.74-2.17 6.42-4.89 13.06-8.15 19.92zM119.22 31.84c0-7.39 2.61-14.14 7.83-20.24 5.22-6.1 11.53-9.8 18.93-11.11.22 1.09.33 2.18.33 3.27 0 7.39-2.72 14.25-8.15 20.57-5.44 6.31-11.96 10.01-19.57 11.1-.22-1.09-.33-2.18-.33-3.27z" />
                 </svg>
@@ -274,6 +285,7 @@ export function AuthView({
                   {isOAuthPending === 'apple' ? 'CONNECTING TO APPLE...' : 'CONTINUE WITH APPLE'}
                 </span>
               </button>
+              */}
 
               {/* Minimal Divider */}
               <div className="relative flex py-2 items-center w-full my-2">

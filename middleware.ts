@@ -48,7 +48,24 @@ export async function middleware(request: NextRequest) {
       path.startsWith('/account');
 
     if (isPrivilegedRoute && !user) {
-      const loginUrl = new URL('/login', request.url);
+      // Determine canonical request host & proto to prevent redirecting to localhost on mobile or production
+      const forwardedHost = request.headers.get('x-forwarded-host');
+      const host = forwardedHost || request.headers.get('host') || request.nextUrl.host;
+      const forwardedProto = request.headers.get('x-forwarded-proto');
+      const proto = forwardedProto || (host && !host.includes('localhost') && !host.includes('127.0.0.1') ? 'https' : 'http');
+
+      let baseOrigin = host ? `${proto}://${host}` : request.nextUrl.origin;
+      if (
+        process.env.NODE_ENV === 'production' ||
+        Boolean(process.env.VERCEL) ||
+        baseOrigin.includes('lexido.in') ||
+        (host && host.includes('lexido.in'))
+      ) {
+        baseOrigin = 'https://lexido.in';
+      }
+      baseOrigin = baseOrigin.replace(/\/+$/, '');
+
+      const loginUrl = new URL(`${baseOrigin}/login`);
       loginUrl.searchParams.set('redirect', path);
       loginUrl.searchParams.set('redirectTo', path);
       return NextResponse.redirect(loginUrl);

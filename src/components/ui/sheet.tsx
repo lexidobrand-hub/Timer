@@ -36,12 +36,12 @@ const SheetContent = React.forwardRef<
 >(({ className, children, side = 'left', onPointerDownOutside, onInteractOutside, ...props }, ref) => {
   const sideClass =
     side === 'right'
-      ? 'fixed inset-y-0 right-0 z-[1110] h-full w-full max-w-2xl border-l border-slate-200 bg-white p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right'
+      ? 'fixed inset-y-0 right-0 z-[1110] h-[100dvh] w-full max-w-[100vw] sm:max-w-2xl border-l border-slate-200 bg-white p-4 sm:p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right flex flex-col overflow-hidden'
       : side === 'top'
-      ? 'fixed inset-x-0 top-0 z-[1110] border-b border-slate-200 bg-white p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top'
+      ? 'fixed inset-x-0 top-0 z-[1110] border-b border-slate-200 bg-white p-4 sm:p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top flex flex-col max-h-[100dvh] overflow-y-auto'
       : side === 'bottom'
-      ? 'fixed inset-x-0 bottom-0 z-[1110] border-t border-slate-200 bg-white p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom'
-      : 'fixed inset-y-0 left-0 z-[1110] h-full w-full max-w-md border-r border-slate-200 bg-white p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left';
+      ? 'fixed inset-x-0 bottom-0 z-[1110] border-t border-slate-200 bg-white p-4 sm:p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom flex flex-col max-h-[100dvh] overflow-y-auto'
+      : 'fixed inset-y-0 left-0 z-[1110] h-[100dvh] w-full max-w-[100vw] sm:max-w-md border-r border-slate-200 bg-white p-4 sm:p-6 shadow-xl transition-transform duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left flex flex-col overflow-hidden';
 
   return (
     <SheetPortal>
@@ -74,8 +74,8 @@ const SheetContent = React.forwardRef<
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute right-4 top-4 rounded opacity-75 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none disabled:pointer-events-none cursor-pointer">
-          <X className="h-4 w-4 text-slate-500" />
+        <DialogPrimitive.Close className="absolute right-3 top-3 z-50 h-8 w-8 rounded-full bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center opacity-80 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none disabled:pointer-events-none cursor-pointer">
+          <X className="h-4 w-4 text-slate-600 dark:text-slate-300" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>

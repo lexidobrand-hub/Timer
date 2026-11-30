@@ -10,6 +10,7 @@ import { supplierLedger } from '@/lib/db/schema/marketplace/supplier-ledger';
 import { returns } from '@/lib/db/schema/support/returns';
 
 import { getStoreModeServer } from '@/core/config/store-mode.server';
+import { getOrSetCached } from '@/core/performance/cache';
 
 // ─── DTO Types ───────────────────────────────────────────────
 
@@ -80,7 +81,12 @@ export interface AdminDashboardMetrics {
  *   Phase 2 (Marketplace) — suppliers, supplier_orders, supplier_order_items, supplier_ledger → degrades gracefully
  */
 export async function getAdminDashboardMetrics(): Promise<AdminDashboardMetrics> {
-  // ─── Phase 1: Core Metrics (always available) ─────────────
+  return getOrSetCached(
+    'admin_dashboard_metrics',
+    20 * 1000,
+    ['dashboard', 'orders', 'products', 'inventory'],
+    async () => {
+      // ─── Phase 1: Core Metrics (always available) ─────────────
   const [ordersRaw, profilesRaw, productsRaw, inventoryRaw, returnsRaw] = await Promise.all([
     safeQuery(
       () => db.select({
@@ -235,4 +241,6 @@ export async function getAdminDashboardMetrics(): Promise<AdminDashboardMetrics>
     lowStockCount,
     recentOrders,
   };
+  }
+  );
 }

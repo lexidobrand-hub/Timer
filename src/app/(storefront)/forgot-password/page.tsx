@@ -39,7 +39,11 @@ function ForgotPasswordContent() {
     const formData = new FormData();
     formData.append('email', cleanEmail);
     if (typeof window !== 'undefined' && window.location.origin) {
-      formData.append('origin', window.location.origin);
+      let clientOrigin = window.location.origin;
+      if (clientOrigin.includes('lexido.in')) {
+        clientOrigin = 'https://lexido.in';
+      }
+      formData.append('origin', clientOrigin);
     }
 
     startTransition(async () => {

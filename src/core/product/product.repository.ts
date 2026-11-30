@@ -259,7 +259,7 @@ export class ProductRepository {
         break;
     }
 
-    const itemsQuery = db
+    const items = await db
       .select({
         product: products,
         category: categories,
@@ -288,6 +288,7 @@ export class ProductRepository {
           ),
           array[]::text[]
         )`,
+        fullCount: sql<number>`cast(count(*) over() as integer)`,
       })
       .from(products)
       .leftJoin(categories, eq(products.categoryId, categories.id))
@@ -297,22 +298,14 @@ export class ProductRepository {
       .limit(limit)
       .offset(offset);
 
-    const countQuery = db
-      .select({ count: sql<number>`cast(count(${products.id}) as integer)` })
-      .from(products)
-      .leftJoin(categories, eq(products.categoryId, categories.id))
-      .leftJoin(brands, eq(products.brandId, brands.id))
-      .where(whereClause);
-
-    const [items, countResult] = await Promise.all([itemsQuery, countQuery]);
-    const total = countResult[0]?.count || 0;
+    const total = items[0]?.fullCount || 0;
 
     // Attach universal product attributes and active variants for downstream storefront and CMS visual builder grids
     // Skip in admin catalog view where attributes are not displayed, saving an expensive roundtrip
     if (items.length > 0 && filters.visibility !== 'admin') {
       const prodIds = items.map((i) => i.product.id);
 
-      const [attrs, dbVariants] = await Promise.all([
+      const [attrs, dbVariants, varOptionValues] = await Promise.all([
         db
           .select({
             productId: productAttributes.productId,
@@ -341,22 +334,24 @@ export class ProductRepository {
               eq(productVariants.status, 'active')
             )
           ),
+        db
+          .select({
+            variantId: variantAttributeValues.variantId,
+            optionName: globalAttributes.name,
+            optionValue: globalAttributeValues.value,
+            colorHex: globalAttributeValues.colorHex,
+          })
+          .from(variantAttributeValues)
+          .innerJoin(productVariants, eq(variantAttributeValues.variantId, productVariants.id))
+          .innerJoin(globalAttributeValues, eq(variantAttributeValues.attributeValueId, globalAttributeValues.id))
+          .innerJoin(globalAttributes, eq(globalAttributeValues.attributeId, globalAttributes.id))
+          .where(
+            and(
+              inArray(productVariants.productId, prodIds),
+              eq(productVariants.status, 'active')
+            )
+          ),
       ]);
-
-      const varIds = dbVariants.map((v) => v.id);
-      const varOptionValues = varIds.length > 0
-        ? await db
-            .select({
-              variantId: variantAttributeValues.variantId,
-              optionName: globalAttributes.name,
-              optionValue: globalAttributeValues.value,
-              colorHex: globalAttributeValues.colorHex,
-            })
-            .from(variantAttributeValues)
-            .innerJoin(globalAttributeValues, eq(variantAttributeValues.attributeValueId, globalAttributeValues.id))
-            .innerJoin(globalAttributes, eq(globalAttributeValues.attributeId, globalAttributes.id))
-            .where(inArray(variantAttributeValues.variantId, varIds))
-        : [];
 
       const itemsWithAttrsAndVariants = items.map((row) => {
         const productAttrs = attrs
@@ -479,22 +474,63 @@ export class ProductRepository {
     const match = result[0];
     if (!match) return null;
 
-    // Fetch images, variants, options, and option values
-    const images = await db
-      .select()
-      .from(productImages)
-      .where(eq(productImages.productId, match.product.id))
-      .orderBy(asc(productImages.sortOrder));
-
-    const variants = await db
-      .select()
-      .from(productVariants)
-      .where(
-        and(
-          eq(productVariants.productId, match.product.id),
-          eq(productVariants.status, 'active')
-        )
-      );
+    // Fetch images, variants, options, option values, variant options, and inventory in ONE single parallel roundtrip
+    const [images, variants, dbProductAttributes, rawOptionValues, vOptions, inventoryList] =
+      await Promise.all([
+        db
+          .select()
+          .from(productImages)
+          .where(eq(productImages.productId, match.product.id))
+          .orderBy(asc(productImages.sortOrder)),
+        db
+          .select()
+          .from(productVariants)
+          .where(
+            and(
+              eq(productVariants.productId, match.product.id),
+              eq(productVariants.status, 'active')
+            )
+          ),
+        db
+          .select({
+            id: globalAttributes.id,
+            name: globalAttributes.name,
+          })
+          .from(productAttributes)
+          .innerJoin(globalAttributes, eq(productAttributes.attributeId, globalAttributes.id))
+          .where(eq(productAttributes.productId, match.product.id)),
+        db
+          .select({
+            id: globalAttributeValues.id,
+            value: globalAttributeValues.value,
+            optionId: productAttributes.attributeId,
+          })
+          .from(productAttributeValues)
+          .innerJoin(productAttributes, eq(productAttributeValues.productAttributeId, productAttributes.id))
+          .innerJoin(globalAttributeValues, eq(productAttributeValues.attributeValueId, globalAttributeValues.id))
+          .where(eq(productAttributes.productId, match.product.id)),
+        db
+          .select({
+            variantId: variantAttributeValues.variantId,
+            valueId: globalAttributeValues.id,
+            value: globalAttributeValues.value,
+            attributeName: globalAttributes.name,
+          })
+          .from(variantAttributeValues)
+          .innerJoin(productVariants, eq(variantAttributeValues.variantId, productVariants.id))
+          .innerJoin(globalAttributeValues, eq(variantAttributeValues.attributeValueId, globalAttributeValues.id))
+          .innerJoin(globalAttributes, eq(globalAttributeValues.attributeId, globalAttributes.id))
+          .where(
+            and(
+              eq(productVariants.productId, match.product.id),
+              eq(productVariants.status, 'active')
+            )
+          ),
+        db
+          .select()
+          .from(inventory)
+          .where(eq(inventory.productId, match.product.id)),
+      ]);
 
     // Merge distinct variant images into gallery if not already present
     const existingImageUrls = new Set(images.map((img) => img.url));
@@ -513,85 +549,29 @@ export class ProductRepository {
       }
     });
 
-    // Mapped options (global attributes)
-    const dbProductAttributes = await db
-      .select({
-        id: globalAttributes.id,
-        name: globalAttributes.name,
-      })
-      .from(productAttributes)
-      .innerJoin(globalAttributes, eq(productAttributes.attributeId, globalAttributes.id))
-      .where(eq(productAttributes.productId, match.product.id));
-
     const options = dbProductAttributes.map((pa) => ({
       id: pa.id,
       name: pa.name,
     }));
 
-    // Mapped option values (global attribute values)
-    const optionValues: any[] = [];
-    const prodAttrIds = await db
-      .select({ id: productAttributes.id, attributeId: productAttributes.attributeId })
-      .from(productAttributes)
-      .where(eq(productAttributes.productId, match.product.id));
+    const optionValues = rawOptionValues.map((v) => ({
+      id: v.id,
+      optionId: v.optionId,
+      value: v.value,
+    }));
 
-    for (const pa of prodAttrIds) {
-      const vals = await db
-        .select({
-          id: globalAttributeValues.id,
-          value: globalAttributeValues.value,
-        })
-        .from(productAttributeValues)
-        .innerJoin(globalAttributeValues, eq(productAttributeValues.attributeValueId, globalAttributeValues.id))
-        .where(eq(productAttributeValues.productAttributeId, pa.id));
-
-      vals.forEach((v) => {
-        optionValues.push({
-          id: v.id,
-          optionId: pa.attributeId,
-          value: v.value,
-        });
-      });
-    }
-
-    // variantOptionsList matching ProductMapper format
-    const variantIds = variants.map((v) => v.id);
-    const variantOptionsList: any[] = [];
-
-    if (variantIds.length > 0) {
-      const vOptions = await db
-        .select({
-          variantId: variantAttributeValues.variantId,
-          valueId: globalAttributeValues.id,
-          value: globalAttributeValues.value,
-          attributeName: globalAttributes.name,
-        })
-        .from(variantAttributeValues)
-        .innerJoin(globalAttributeValues, eq(variantAttributeValues.attributeValueId, globalAttributeValues.id))
-        .innerJoin(globalAttributes, eq(globalAttributeValues.attributeId, globalAttributes.id))
-        .where(inArray(variantAttributeValues.variantId, variantIds));
-
-      vOptions.forEach((vo) => {
-        variantOptionsList.push({
-          variantOption: {
-            variantId: vo.variantId,
-            optionValueId: vo.valueId,
-          },
-          optionValue: {
-            value: vo.value,
-          },
-          option: {
-            name: vo.attributeName,
-          },
-        });
-      });
-    }
-
-    // Query inventory stock records
-    const inventoryList = await db
-      .select()
-      .from(inventory)
-      .where(eq(inventory.productId, match.product.id));
+    const variantOptionsList: any[] = vOptions.map((vo) => ({
+      variantOption: {
+        variantId: vo.variantId,
+        optionValueId: vo.valueId,
+      },
+      optionValue: {
+        value: vo.value,
+      },
+      option: {
+        name: vo.attributeName,
+      },
+    }));
 
     return {
       product: match.product,

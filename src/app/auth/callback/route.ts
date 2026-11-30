@@ -24,7 +24,21 @@ export async function GET(request: Request) {
   const host = forwardedHost || request.headers.get('host');
   const forwardedProto = request.headers.get('x-forwarded-proto');
   const proto = forwardedProto || (host && !host.includes('localhost') && !host.includes('127.0.0.1') ? 'https' : 'http');
-  const targetOrigin = host ? `${proto}://${host}` : requestUrl.origin;
+  let targetOrigin = host ? `${proto}://${host}` : requestUrl.origin;
+
+  if (
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.VERCEL) ||
+    targetOrigin.includes('lexido.in') ||
+    (host && host.includes('lexido.in'))
+  ) {
+    if (targetOrigin.includes('localhost') || targetOrigin.includes('127.0.0.1') || !targetOrigin) {
+      targetOrigin = 'https://lexido.in';
+    } else if (targetOrigin.includes('lexido.in')) {
+      targetOrigin = 'https://lexido.in';
+    }
+  }
+  targetOrigin = targetOrigin.replace(/\/+$/, '');
 
   // Handle direct OAuth error callback
   if (errorParam) {

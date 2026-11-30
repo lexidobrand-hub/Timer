@@ -19,9 +19,10 @@ import { VariantMatrix } from './variant-matrix';
 import { toast } from 'sonner';
 import { createCategoryAction } from '@/app/actions/category-actions';
 import { createBrandAction } from '@/app/actions/brand-actions';
-import { Edit2, Sparkles, Box, IndianRupee, Sliders, Layers, CheckSquare, Plus, X } from 'lucide-react';
+import { Edit2, Sparkles, Box, IndianRupee, Sliders, Layers, CheckSquare, Plus, X, Barcode } from 'lucide-react';
 import { ImagePreviewInput } from '@/components/ui/image-preview-input';
 import { ProductGalleryManager } from '@/components/admin/media/product-gallery-manager';
+import { BarcodeScannerModal } from '@/components/admin/barcode-scanner-modal';
 
 interface EditProductSheetProps {
   productId: string;
@@ -134,6 +135,7 @@ export function EditProductSheet({
   const [name, setName] = React.useState('');
   const [sku, setSku] = React.useState('');
   const [barcode, setBarcode] = React.useState('');
+  const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = React.useState(false);
   const [price, setPrice] = React.useState('');
   const [costPrice, setCostPrice] = React.useState('');
   const [description, setDescription] = React.useState('');
@@ -297,12 +299,12 @@ export function EditProductSheet({
         )}
       </SheetTrigger>
       <SheetContent
-        className="w-[90vw] max-w-[1000px] border-r border-slate-200 bg-white text-slate-900 p-0 flex flex-col h-full shadow-2xl"
+        className="w-full max-w-[100vw] sm:w-[92vw] sm:max-w-[1020px] border-r border-slate-200 bg-white text-slate-900 p-0 flex flex-col h-[100dvh] shadow-2xl"
       >
-        <div className="p-6 border-b border-slate-200 bg-white flex-shrink-0">
+        <div className="p-4 sm:p-6 border-b border-slate-200 bg-white flex-shrink-0 pr-12">
           <SheetHeader>
-            <SheetTitle className="text-lg font-extrabold text-slate-950 uppercase tracking-tight flex items-center gap-2 font-heading">
-              <Sparkles className="w-5 h-5 text-indigo-600" /> Shopify-style Variant Product Editor
+            <SheetTitle className="text-base sm:text-lg font-extrabold text-slate-950 uppercase tracking-tight flex items-center gap-2 font-heading">
+              <Sparkles className="w-5 h-5 text-indigo-600 shrink-0" /> Shopify-style Variant Product Editor
             </SheetTitle>
             <SheetDescription className="text-xs text-slate-600 font-medium mt-1">
               Configure parameters, mapping attributes, stock, cost & selling prices, and barcodes for {productName}.
@@ -310,8 +312,8 @@ export function EditProductSheet({
           </SheetHeader>
         </div>
 
-        {/* Tabs switcher row */}
-        <div className="flex border-b border-slate-200 px-6 bg-slate-100/70 flex-shrink-0 gap-2 pt-2.5">
+        {/* Tabs switcher row - scrollable on mobile */}
+        <div className="flex border-b border-slate-200 px-4 sm:px-6 bg-slate-100/70 shrink-0 gap-1.5 sm:gap-2 pt-2.5 overflow-x-auto">
           {[
             { id: 'basic', label: 'Basic Details' },
             { id: 'attributes', label: 'Attributes & Specs' },
@@ -322,7 +324,7 @@ export function EditProductSheet({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider rounded-t-xl transition cursor-pointer ${
+              className={`px-3 sm:px-4 py-2 sm:py-2.5 text-xs font-extrabold uppercase tracking-wider rounded-t-xl transition cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
                   ? 'bg-white text-slate-950 border-t-2 border-slate-950 border-x border-slate-200 -mb-px shadow-2xs font-bold'
                   : 'text-slate-600 hover:text-slate-950 hover:bg-slate-200/60'
@@ -405,15 +407,24 @@ export function EditProductSheet({
                 </FormField>
 
                 <FormField label="Barcode (EAN / UPC / Custom)">
-                  <div className="relative">
+                  <div className="flex gap-2">
                     <Input
                       type="text"
                       value={barcode}
                       onChange={(e) => setBarcode(e.target.value)}
                       placeholder="e.g. 8901234567890"
                       disabled={isPending}
-                      className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-medium pr-24 font-mono"
+                      className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-medium font-mono flex-1"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setIsBarcodeScannerOpen(true)}
+                      className="h-10 px-3 text-[11px] font-bold text-slate-800 hover:text-slate-950 uppercase rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 cursor-pointer flex items-center gap-1.5 shrink-0"
+                      title="Scan packaging barcode with camera"
+                    >
+                      <Barcode className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Scan</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -422,9 +433,9 @@ export function EditProductSheet({
                         setBarcode(gen);
                         toast.success(`Generated barcode: ${gen}`);
                       }}
-                      className="absolute right-2 top-2 text-[10px] font-bold text-indigo-600 hover:text-indigo-800 uppercase px-2 py-1 rounded bg-indigo-50 border border-indigo-200 cursor-pointer"
+                      className="h-10 px-3 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 uppercase rounded bg-indigo-50 border border-indigo-200 cursor-pointer shrink-0"
                     >
-                      Auto Barcode
+                      Auto
                     </button>
                   </div>
                 </FormField>
@@ -779,8 +790,8 @@ export function EditProductSheet({
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-6 border-t border-slate-100 flex justify-end gap-3 flex-shrink-0">
+        {/* Footer Actions - Sticky Bottom on All Devices */}
+        <div className="p-4 sm:p-6 border-t border-slate-100 flex items-center justify-end gap-3 shrink-0 bg-white sticky bottom-0 z-20 pb-safe sm:pb-6 shadow-xs">
           <Button
             type="button"
             onClick={() => setIsOpen(false)}
@@ -798,6 +809,18 @@ export function EditProductSheet({
             {isPending ? 'Saving Config...' : 'Save Product'}
           </Button>
         </div>
+
+        {/* Integrated Barcode Scanner Modal */}
+        <BarcodeScannerModal
+          open={isBarcodeScannerOpen}
+          onOpenChange={setIsBarcodeScannerOpen}
+          onScan={(scanned) => {
+            setBarcode(scanned);
+            setIsBarcodeScannerOpen(false);
+          }}
+          title="Scan Product Barcode"
+          description="Scan physical packaging barcode or enter SKU manually."
+        />
       </SheetContent>
     </Sheet>
   );
