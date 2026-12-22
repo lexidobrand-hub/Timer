@@ -20,7 +20,7 @@ import { checkoutService } from '@/core/checkout/checkout.service';
 import { type PlacedOrder } from '@/core/order/order.types';
 import { type LogisticsConfig } from '@/lib/shipping/logistics-manager';
 import { placeOrderAction } from '@/app/actions/order';
-import { createRazorpayOrderAction, verifyAndPlaceRazorpayOrderAction } from '@/app/actions/razorpay';
+import { createRazorpayOrderAction, verifyAndPlaceRazorpayOrderAction, markRazorpayPaymentFailedAction } from '@/app/actions/razorpay';
 import { toast } from 'sonner';
 import { ShoppingBag, ChevronDown } from 'lucide-react';
 import { cn } from '@/core/utils/cn';
@@ -265,6 +265,12 @@ export function CheckoutPageContent({
         modal: {
           ondismiss: function () {
             setIsProcessing(false);
+            if (rzpRes.razorpayOrderId) {
+              markRazorpayPaymentFailedAction({
+                razorpayOrderId: rzpRes.razorpayOrderId,
+                cancelledByUser: true,
+              }).catch(() => {});
+            }
             toast.info('Payment window was closed. You can retry or choose Cash on Delivery.');
           },
         },
@@ -274,6 +280,13 @@ export function CheckoutPageContent({
       rzp.on('payment.failed', function (resp: any) {
         setIsProcessing(false);
         const reason = resp.error?.description || resp.error?.reason || 'Payment failed. Please try again.';
+        if (rzpRes.razorpayOrderId) {
+          markRazorpayPaymentFailedAction({
+            razorpayOrderId: rzpRes.razorpayOrderId,
+            reason,
+            cancelledByUser: false,
+          }).catch(() => {});
+        }
         toast.error(`Payment Failed: ${reason}`, { duration: 7000 });
       });
       rzp.open();

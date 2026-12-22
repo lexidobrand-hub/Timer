@@ -25,8 +25,9 @@ import {
 } from 'lucide-react';
 
 import { useCart } from '@/components/commerce/cart-context';
+import { useWishlist } from '@/components/commerce/wishlist-context';
 import { toast } from 'sonner';
-import { toggleWishlistAction } from '@/app/actions/wishlist';
+import { showAddedToCartToast } from '@/core/cart/cart-toast';
 import { formatPrice } from '@/core/pricing/format-price';
 import { ProductSummary } from './product-summary';
 
@@ -41,6 +42,7 @@ export interface ProductInfoProps {
  */
 export function ProductInfo({ product, initialIsSaved = false }: ProductInfoProps) {
   const { addItem } = useCart();
+  const wishlistCtx = useWishlist();
 
   const resolvedOptions = React.useMemo(() => {
     if (product.options && product.options.length > 0) {
@@ -89,7 +91,8 @@ export function ProductInfo({ product, initialIsSaved = false }: ProductInfoProp
 
   const [quantity, setQuantity] = React.useState(1);
   const [isAdding, setIsAdding] = React.useState(false);
-  const [isFavorited, setIsFavorited] = React.useState(initialIsSaved);
+  const [localFavorited, setLocalFavorited] = React.useState(initialIsSaved);
+  const isFavorited = wishlistCtx ? wishlistCtx.isWishlisted(product.id) : localFavorited;
   const [isToggling, setIsToggling] = React.useState(false);
 
   const activeVariant = findSelectedVariant(product.variants, selectedOptions);
@@ -195,33 +198,16 @@ export function ProductInfo({ product, initialIsSaved = false }: ProductInfoProp
       stockLimit,
     });
     const optionsLabel = Object.values(selectedOptions).join(' · ');
-    toast.success(`Added ${product.name}${optionsLabel ? ` (${optionsLabel})` : ''} to bag!`, {
-      id: `cart-${product.id}`,
-    });
+    showAddedToCartToast(product.id, product.name, optionsLabel);
     setIsAdding(false);
   };
 
-  const handleWishlist = async () => {
-    setIsToggling(true);
-    try {
-      const result = await toggleWishlistAction(product.id);
-      if (result.success) {
-        setIsFavorited(!!result.isSaved);
-        toast.success(result.isSaved ? 'Added to wishlist!' : 'Removed from wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      } else {
-        toast.error(result.error ?? 'Failed to update wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      }
-    } catch {
-      toast.error('Could not update wishlist.', {
-        id: `wishlist-${product.id}`,
-      });
-    } finally {
-      setIsToggling(false);
+  const handleWishlist = () => {
+    if (wishlistCtx) {
+      wishlistCtx.toggleWishlist(product.id);
+      return;
     }
+    setLocalFavorited((prev) => !prev);
   };
 
   const handleCheckPincode = (e: React.FormEvent) => {

@@ -4,6 +4,7 @@ import "./globals.css";
 import { SupabaseProvider } from "@/providers/SupabaseProvider";
 import { ThemeVariableProvider } from "@/providers/ThemeVariableProvider";
 import { CartProvider } from "@/components/commerce/cart-context";
+import { WishlistProvider } from "@/components/commerce/wishlist-context";
 import { NetworkStatusIndicator } from "@/components/common/network-status-indicator";
 import { ToastProvider } from "@/providers/ToastProvider";
 import { getSiteDesignTokensServer } from "@/lib/cms/cms-server";
@@ -59,13 +60,15 @@ export default async function RootLayout({
       <body className="min-h-full flex flex-col bg-background text-foreground" suppressHydrationWarning>
         <ThemeVariableProvider initialTokens={initialTokens}>
           <SupabaseProvider>
-            <CartProvider>
-              <React.Suspense fallback={null}>
-                {children}
-              </React.Suspense>
-              <NetworkStatusIndicator />
-              <ToastProvider />
-            </CartProvider>
+            <WishlistProvider>
+              <CartProvider>
+                <React.Suspense fallback={null}>
+                  {children}
+                </React.Suspense>
+                <NetworkStatusIndicator />
+                <ToastProvider />
+              </CartProvider>
+            </WishlistProvider>
           </SupabaseProvider>
         </ThemeVariableProvider>
       </body>

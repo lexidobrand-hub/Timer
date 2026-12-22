@@ -7,10 +7,11 @@ import { Heart, Eye, ShoppingCart } from 'lucide-react';
 import { useProductCard } from './product-card';
 import { cn } from '@/core/utils/cn';
 import { useCart } from '@/components/commerce/cart-context';
-import { toggleWishlistAction } from '@/app/actions/wishlist';
+import { useWishlist } from '@/components/commerce/wishlist-context';
 import { QuickViewModal } from '../quick-view-modal';
 import { NoImageFallback } from '@/components/commerce/no-image-fallback';
 import { toast } from 'sonner';
+import { showAddedToCartToast } from '@/core/cart/cart-toast';
 
 export interface ProductCardImageProps {
   aspectRatio?: 'portrait' | 'square' | 'landscape' | string;
@@ -29,7 +30,9 @@ export function ProductCardImage({
 }: ProductCardImageProps) {
   const { product } = useProductCard();
   const { addItem } = useCart();
-  const [isWishlisted, setIsWishlisted] = React.useState(false);
+  const wishlistCtx = useWishlist();
+  const [localWishlisted, setLocalWishlisted] = React.useState(false);
+  const isWishlisted = wishlistCtx ? wishlistCtx.isWishlisted(product.id) : localWishlisted;
   const [isTogglingWishlist, setIsTogglingWishlist] = React.useState(false);
   const [isQuickViewOpen, setIsQuickViewOpen] = React.useState(false);
   const [isAddingToCart, setIsAddingToCart] = React.useState(false);
@@ -45,29 +48,14 @@ export function ProductCardImage({
   const imageSource = product.images[0] || product.imageUrl || '';
   const hoverImage = product.images[1] || imageSource;
 
-  const handleWishlistToggle = async (e: React.MouseEvent) => {
+  const handleWishlistToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setIsTogglingWishlist(true);
-    try {
-      const res = await toggleWishlistAction(product.id);
-      if (res.success) {
-        setIsWishlisted(!!res.isSaved);
-        toast.success(res.isSaved ? 'Added to wishlist!' : 'Removed from wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      } else {
-        toast.error(res.error || 'Failed to update wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      }
-    } catch {
-      toast.error('Could not update wishlist.', {
-        id: `wishlist-${product.id}`,
-      });
-    } finally {
-      setIsTogglingWishlist(false);
+    if (wishlistCtx) {
+      wishlistCtx.toggleWishlist(product.id);
+      return;
     }
+    setLocalWishlisted((prev) => !prev);
   };
 
   const handleQuickAdd = (e: React.MouseEvent) => {
@@ -91,9 +79,7 @@ export function ProductCardImage({
       quantity: 1,
       stockLimit: product.quantity ?? 10,
     });
-    toast.success(`Added ${product.name} to cart!`, {
-      id: `cart-${product.id}`,
-    });
+    showAddedToCartToast(product.id, product.name);
     setIsAddingToCart(false);
   };
 

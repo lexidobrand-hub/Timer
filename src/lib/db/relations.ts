@@ -57,6 +57,13 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   reviews: many(reviews),
 }));
 
+export const productImagesRelations = relations(productImages, ({ one }) => ({
+  product: one(products, {
+    fields: [productImages.productId],
+    references: [products.id],
+  }),
+}));
+
 export const productVariantsRelations = relations(productVariants, ({ one, many }) => ({
   product: one(products, {
     fields: [productVariants.productId],
@@ -153,5 +160,44 @@ export const wishlistItemsRelations = relations(wishlistItems, ({ one }) => ({
   profile: one(profiles, {
     fields: [wishlistItems.profileId],
     references: [profiles.id],
+  }),
+}));
+
+export const paymentsRelations = relations(payments, ({ one }) => ({
+  order: one(orders, {
+    fields: [payments.orderId],
+    references: [orders.id],
+  }),
+}));
+
+export const orderStatusHistoryRelations = relations(orderStatusHistory, ({ one }) => ({
+  order: one(orders, {
+    fields: [orderStatusHistory.orderId],
+    references: [orders.id],
+  }),
+  changedByProfile: one(profiles, {
+    fields: [orderStatusHistory.changedBy],
+    references: [profiles.id],
+  }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  profile: one(profiles, {
+    fields: [notifications.profileId],
+    references: [profiles.id],
+  }),
+}));
+
+export const inventoryMovementsRelations = relations(inventoryMovements, ({ one }) => ({
+  inventory: one(inventory, {
+    fields: [inventoryMovements.inventoryId],
+    references: [inventory.id],
+  }),
+}));
+
+export const inventoryReservationsRelations = relations(inventoryReservations, ({ one }) => ({
+  inventory: one(inventory, {
+    fields: [inventoryReservations.inventoryId],
+    references: [inventory.id],
   }),
 }));

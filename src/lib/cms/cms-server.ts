@@ -6,10 +6,12 @@ import { defaultHomepageConfig, defaultSiteDesignTokens, defaultNavAppearanceCon
 import { db } from '@/lib/db';
 import { cmsSiteSettings } from '@/lib/db/schema/cms';
 import { eq } from 'drizzle-orm';
+import { unstable_cache } from 'next/cache';
 
 const CMS_STORAGE_PATH = path.join(process.cwd(), 'src', 'lib', 'cms', 'cms-storage.json');
 
-// Global in-memory microsecond cache for CMS settings to prevent roundtrips to remote DB on every page view
+// Short in-process memory cache for CMS settings to avoid repeated DB queries within the same lambda
+// while allowing quick propagation across serverless instances.
 const globalForCms = globalThis as unknown as {
   cmsMemoryCache: Map<string, { value: unknown; expiresAt: number }> | undefined;
 };
@@ -18,35 +20,7 @@ const cmsMemoryCache =
   globalForCms.cmsMemoryCache || new Map<string, { value: unknown; expiresAt: number }>();
 globalForCms.cmsMemoryCache = cmsMemoryCache;
 
-const CMS_CACHE_TTL = 120 * 1000; // 120 seconds
-
-// Pre-seed cache with bundled defaults so cold starts render in 0ms without waiting for remote DB
-if (cmsMemoryCache.size === 0) {
-  if ((bundledCmsStorage as any)['/']) {
-    cmsMemoryCache.set('page_config_/', {
-      value: (bundledCmsStorage as any)['/'],
-      expiresAt: Date.now() + CMS_CACHE_TTL,
-    });
-  }
-  if ((bundledCmsStorage as any).site_design_tokens) {
-    cmsMemoryCache.set('design_tokens', {
-      value: { ...defaultSiteDesignTokens, ...(bundledCmsStorage as any).site_design_tokens },
-      expiresAt: Date.now() + CMS_CACHE_TTL,
-    });
-  }
-  if ((bundledCmsStorage as any).nav_appearance) {
-    cmsMemoryCache.set('nav_appearance', {
-      value: { ...defaultNavAppearanceConfig, ...(bundledCmsStorage as any).nav_appearance },
-      expiresAt: Date.now() + CMS_CACHE_TTL,
-    });
-  }
-  if ((bundledCmsStorage as any).footer_config) {
-    cmsMemoryCache.set('footer_config', {
-      value: { ...defaultFooterConfig, ...(bundledCmsStorage as any).footer_config },
-      expiresAt: Date.now() + CMS_CACHE_TTL,
-    });
-  }
-}
+const CMS_CACHE_TTL = 10 * 1000; // 10 seconds (never pre-seeded with build-time JSON so DB is always authoritative)
 
 export function invalidateCmsCache(key?: string) {
   if (key) {
@@ -72,32 +46,40 @@ export function primeCmsCache(key: string, value: unknown) {
  */
 async function fetchDbCmsSettingWithTimeout<T>(
   key: string,
-  timeoutMs = 1200
+  timeoutMs = 2000
 ): Promise<{ value: T | null; fromDb: boolean }> {
   if (!db) return { value: null, fromDb: false };
 
-  try {
-    const dbPromise = db
-      .select()
-      .from(cmsSiteSettings)
-      .where(eq(cmsSiteSettings.key, key))
-      .limit(1)
-      .then((rows) => {
-        if (rows[0]?.value) {
-          return { value: rows[0].value as T, fromDb: true };
-        }
+  const cachedDbFetch = unstable_cache(
+    async () => {
+      try {
+        const dbPromise = db
+          .select()
+          .from(cmsSiteSettings)
+          .where(eq(cmsSiteSettings.key, key))
+          .limit(1)
+          .then((rows) => {
+            if (rows[0]?.value) {
+              return { value: rows[0].value as T, fromDb: true };
+            }
+            return { value: null, fromDb: false };
+          });
+
+        const timeoutPromise = new Promise<{ value: null; fromDb: false }>((resolve) =>
+          setTimeout(() => resolve({ value: null, fromDb: false }), timeoutMs)
+        );
+
+        return await Promise.race([dbPromise, timeoutPromise]);
+      } catch (err) {
+        console.warn(`CMS DB fetch warning for ${key}:`, err);
         return { value: null, fromDb: false };
-      });
+      }
+    },
+    [`cms-db-${key}`],
+    { tags: ['cms', key], revalidate: 60 }
+  );
 
-    const timeoutPromise = new Promise<{ value: null; fromDb: false }>((resolve) =>
-      setTimeout(() => resolve({ value: null, fromDb: false }), timeoutMs)
-    );
-
-    return await Promise.race([dbPromise, timeoutPromise]);
-  } catch (err) {
-    console.warn(`CMS DB fetch warning for ${key}:`, err);
-    return { value: null, fromDb: false };
-  }
+  return cachedDbFetch();
 }
 
 /**

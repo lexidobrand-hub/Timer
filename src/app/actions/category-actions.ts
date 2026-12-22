@@ -20,7 +20,11 @@ export async function createCategoryAction(
 
   if (!name) return { success: false, error: 'Category name is required.' };
 
-  const slug = name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   const parentId = parentIdRaw && parentIdRaw !== 'none' && parentIdRaw.trim() !== '' ? parentIdRaw.trim() : null;
   const imageUrl = imageUrlRaw && imageUrlRaw.trim() !== '' ? imageUrlRaw.trim() : null;
 

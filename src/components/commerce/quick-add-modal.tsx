@@ -16,6 +16,7 @@ import { type StorefrontVariant } from '@/core/product/product.types';
 import { type UnifiedProduct, type UnifiedProductOption } from './product-adapter';
 import { getProductVariantsAction } from '@/app/actions/product-variants';
 import { toast } from 'sonner';
+import { showAddedToCartToast } from '@/core/cart/cart-toast';
 import { ShoppingBag, Sparkles, X, Check, Loader2 } from 'lucide-react';
 import { Price } from './price';
 
@@ -152,9 +153,7 @@ export function QuickAddModal({ product, isOpen, onClose }: QuickAddModalProps) 
     });
 
     const optionsLabel = Object.values(selectedOptions).join(' · ');
-    toast.success(`Added ${product.name}${optionsLabel ? ` (${optionsLabel})` : ''} to bag!`, {
-      id: `cart-${product.id}`,
-    });
+    showAddedToCartToast(product.id, product.name, optionsLabel);
 
     setIsAdding(false);
     onClose();

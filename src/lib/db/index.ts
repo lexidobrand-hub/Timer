@@ -98,8 +98,8 @@ const maxConnections = process.env.DATABASE_POOL_MAX
   ? parseInt(process.env.DATABASE_POOL_MAX, 10)
   : 10;
 
-// Maintain idle connection for 20s in serverless (reuses warm pooled slots during request waterfalls), 60s in dev
-const idleTimeout = isServerless ? 20 : 60;
+// Keep idle timeout short so postgres.js closes idle sockets before Supabase pgBouncer / NAT drops them (prevents ECONNRESET)
+const idleTimeout = isServerless ? 10 : 20;
 
 // Establish a singleton connection pool optimized for low-latency with Supabase Transaction pooler
 const globalForDb = globalThis as unknown as { client: ReturnType<typeof postgres> | undefined };

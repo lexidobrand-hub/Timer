@@ -69,7 +69,16 @@ export default async function HierarchicalCatalogPage({
   }
 
   const sort = typeof resolvedSearchParams?.sort === 'string' ? resolvedSearchParams.sort : 'newest';
-  const { resolution, items } = await resolveHierarchicalCatalog(catalogRoute, sort);
+  const rawPage = typeof resolvedSearchParams?.page === 'string' ? parseInt(resolvedSearchParams.page, 10) : 1;
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+  const limit = 16;
+
+  const { resolution, items, total, totalPages } = await resolveHierarchicalCatalog(
+    catalogRoute,
+    sort,
+    page,
+    limit
+  );
 
   // A. Product Detail Page Handler (when last slug points to an individual product)
   if (resolution.isProduct && resolution.matchedProduct) {
@@ -173,6 +182,10 @@ export default async function HierarchicalCatalogPage({
         heroImage: resolution.heroImage,
       }}
       initialItems={items}
+      total={total}
+      page={page}
+      limit={limit}
+      totalPages={totalPages}
     />
   );
 }

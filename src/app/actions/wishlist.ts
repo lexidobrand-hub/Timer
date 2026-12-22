@@ -2,7 +2,8 @@
 
 import { getCurrentUser } from '@/core/auth/session';
 import { wishlistService } from '@/core/wishlist/wishlist.service';
-import { revalidatePath, revalidateTag } from 'next/cache';
+import { wishlistRepository } from '@/core/wishlist/wishlist.repository';
+import { revalidatePath } from 'next/cache';
 
 /**
  * Helper to safely extract error message from unknown catch blocks.
@@ -13,10 +14,32 @@ function getErrorMessage(err: unknown): string {
 }
 
 /**
+ * Lightweight server action returning only saved product IDs for the current user.
+ */
+export async function getWishlistProductIdsAction(): Promise<{
+  success: boolean;
+  productIds: string[];
+}> {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: true, productIds: [] };
+    }
+    const productIds = await wishlistRepository.getWishlistProductIds(user.id);
+    return { success: true, productIds };
+  } catch {
+    return { success: false, productIds: [] };
+  }
+}
+
+/**
  * Server action to toggle wishlist item saved status.
  * Returns true if added, false if removed.
+ * Only revalidates the personal /account/wishlist route (never invalidates global catalog caches).
  */
-export async function toggleWishlistAction(productId: string): Promise<{ success: boolean; isSaved?: boolean; error?: string }> {
+export async function toggleWishlistAction(
+  productId: string
+): Promise<{ success: boolean; isSaved?: boolean; error?: string }> {
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -24,12 +47,9 @@ export async function toggleWishlistAction(productId: string): Promise<{ success
     }
 
     const isSaved = await wishlistService.toggleItem(user.id, productId);
-    
+
     revalidatePath('/account/wishlist');
-    revalidatePath(`/products`);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (revalidateTag as any)('products');
-    
+
     return { success: true, isSaved };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };

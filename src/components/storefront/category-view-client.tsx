@@ -27,6 +27,10 @@ interface CategoryViewClientProps {
   initialItems: ProductData[];
   heroImage?: string | null;
   subtitle?: string;
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
 }
 
 const SORT_OPTIONS = [
@@ -57,6 +61,9 @@ export function CategoryViewClient({
   initialItems,
   heroImage,
   subtitle,
+  total,
+  page = 1,
+  totalPages = 1,
 }: CategoryViewClientProps) {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
@@ -473,7 +480,7 @@ export function CategoryViewClient({
         {/* 2. Pieces Count & Active Filters Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 sm:py-4 mb-4">
           <div className="text-xs font-bold font-mono tracking-widest uppercase text-neutral-500">
-            {displayedItems.length} {displayedItems.length === 1 ? 'PIECE' : 'PIECES'}
+            {total ?? displayedItems.length} {(total ?? displayedItems.length) === 1 ? 'PIECE' : 'PIECES'}
           </div>
 
           {/* Active Filters Chip Strip */}
@@ -541,11 +548,40 @@ export function CategoryViewClient({
             onActionClick={initialItems.length > 0 ? handleClearAllFilters : undefined}
           />
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
-            {displayedItems.map((product) => (
-              <ConfigurableProductCard key={product.id} product={product} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+              {displayedItems.map((product) => (
+                <ConfigurableProductCard key={product.id} product={product} />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex justify-center items-center gap-2 pt-10 pb-8 select-none">
+                {page > 1 && (
+                  <Link
+                    href={`${pathname}?page=${page - 1}${sortBy !== 'newest' ? `&sort=${sortBy}` : ''}`}
+                    className="h-10 px-5 border border-neutral-300 dark:border-neutral-800 text-xs font-bold uppercase tracking-wider hover:bg-neutral-100 dark:hover:bg-neutral-900 inline-flex items-center justify-center transition-colors"
+                  >
+                    Previous
+                  </Link>
+                )}
+
+                <span className="text-xs font-bold text-neutral-500 uppercase tracking-widest px-4 font-mono">
+                  Page <span className="text-neutral-950 dark:text-white font-extrabold">{page}</span> of{' '}
+                  <span className="text-neutral-950 dark:text-white font-extrabold">{totalPages}</span>
+                </span>
+
+                {page < totalPages && (
+                  <Link
+                    href={`${pathname}?page=${page + 1}${sortBy !== 'newest' ? `&sort=${sortBy}` : ''}`}
+                    className="h-10 px-5 border border-neutral-300 dark:border-neutral-800 text-xs font-bold uppercase tracking-wider hover:bg-neutral-100 dark:hover:bg-neutral-900 inline-flex items-center justify-center transition-colors"
+                  >
+                    Next
+                  </Link>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
 

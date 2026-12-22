@@ -2,16 +2,15 @@ import { db } from '@/lib/db';
 import { categories } from '@/lib/db/schema/catalog/categories';
 import { products } from '@/lib/db/schema/catalog/products';
 import { productCategories } from '@/lib/db/schema/catalog/product-taxonomy';
-import { audiences, productAudiences } from '@/lib/db/schema/catalog/audiences';
 import { brands } from '@/lib/db/schema/catalog/brands';
 import { productImages } from '@/lib/db/schema/catalog/images';
-import { collections } from '@/lib/db/schema/catalog/collections';
-import { eq, and, or, sql, desc, asc, ilike } from 'drizzle-orm';
+import { inventory } from '@/lib/db/schema/inventory';
+import { eq, and, or, sql, desc, asc, ilike, inArray } from 'drizzle-orm';
 import { type ProductData } from '@/components/commerce/configurable-product-card';
 import { type BreadcrumbItem } from '@/components/navigation/Breadcrumb/breadcrumb';
 
 import { DEPARTMENTS } from './departments';
-import { getOrSetCached } from '@/core/performance/cache';
+import { getOrSetCached, getCachedCategories } from '@/core/performance/cache';
 
 export const KNOWN_AUDIENCES = new Set(['men', 'women', 'kids', 'unisex', 'baby']);
 
@@ -36,6 +35,10 @@ export interface HierarchicalTaxonomyResolution {
 export interface HierarchicalCatalogResult {
   resolution: HierarchicalTaxonomyResolution;
   items: ProductData[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 /**
@@ -43,36 +46,111 @@ export interface HierarchicalCatalogResult {
  */
 export function formatTaxonomyTitle(slugOrName: string): string {
   return slugOrName
-    .replace(/[-_]/g, ' ')
+    .replace(/[-_]+/g, ' ')
     .trim()
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 /**
+ * Normalizes slugs for resilient matching (e.g. "bottoms---" -> "bottoms").
+ */
+function normalizeSlug(val: string): string {
+  return val
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Finds a category from an in-memory array using exact, normalized, or fuzzy matching.
+ */
+function findCategoryInMemory(
+  allCats: Array<typeof categories.$inferSelect>,
+  slug: string,
+  parentId?: string | null
+): typeof categories.$inferSelect | undefined {
+  const rawLower = slug.toLowerCase().trim();
+  const norm = normalizeSlug(slug);
+  const noHyphen = norm.replace(/-/g, '');
+  const withSpace = norm.replace(/-/g, ' ');
+
+  const pool =
+    parentId !== undefined ? allCats.filter((c) => c.parentId === parentId) : allCats;
+
+  // 1. Exact slug or normalized slug match
+  const exact = pool.find(
+    (c) =>
+      c.slug.toLowerCase() === rawLower ||
+      normalizeSlug(c.slug) === norm ||
+      c.name.toLowerCase() === withSpace
+  );
+  if (exact) return exact;
+
+  // 2. Hyphen-stripped or partial match
+  return pool.find((c) => {
+    const cSlugNorm = normalizeSlug(c.slug);
+    const cSlugNoHyphen = cSlugNorm.replace(/-/g, '');
+    const cNameLower = c.name.toLowerCase();
+    return (
+      cSlugNoHyphen === noHyphen ||
+      (noHyphen.length >= 3 && cSlugNoHyphen.includes(noHyphen)) ||
+      (withSpace.length >= 3 && cNameLower.includes(withSpace))
+    );
+  });
+}
+
+/**
+ * Collects a category ID and all descendant category IDs in-memory in O(N).
+ */
+function collectDescendantIds(
+  rootId: string,
+  allCats: Array<typeof categories.$inferSelect>
+): string[] {
+  const result = new Set<string>([rootId]);
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const c of allCats) {
+      if (c.parentId === curr && !result.has(c.id)) {
+        result.add(c.id);
+        queue.push(c.id);
+      }
+    }
+  }
+  return Array.from(result);
+}
+
+/**
  * Resolves a stacked path such as:
  * - ['men', 'streetwear', 'oversized-shirt']
- * - ['women', 'dresses', 'evening-gowns']
- * - ['streetwear', 'hoodies']
- * - ['men', 'streetwear']
+ * - ['bottoms---', 'jorts--']
  * - ['streetwear']
  *
- * High-speed cached with in-flight deduplication across concurrent requests (Metadata + Page).
+ * Optimized: Resolves 3-tier category hierarchy in-memory from cached categories
+ * and executes a single paginated SQL query (1 roundtrip total).
  */
 export async function resolveHierarchicalCatalog(
   segments: string[],
-  sort: string = 'newest'
+  sort: string = 'newest',
+  page: number = 1,
+  limit: number = 16
 ): Promise<HierarchicalCatalogResult> {
   const cleanSegments = segments.map((s) => decodeURIComponent(s).toLowerCase().trim());
-  const cacheKey = `hierarchical_catalog_${cleanSegments.join('/')}_${sort}`;
+  const safePage = Math.max(1, Number.isFinite(page) ? page : 1);
+  const safeLimit = Math.min(48, Math.max(1, Number.isFinite(limit) ? limit : 16));
+  const cacheKey = `hierarchical_catalog_${cleanSegments.join('/')}_${sort}_p${safePage}_l${safeLimit}`;
 
   return getOrSetCached(cacheKey, 60 * 1000, ['catalog', 'categories', 'products'], () =>
-    resolveHierarchicalCatalogInternal(cleanSegments, sort)
+    resolveHierarchicalCatalogInternal(cleanSegments, sort, safePage, safeLimit)
   );
 }
 
 async function resolveHierarchicalCatalogInternal(
   cleanSegments: string[],
-  sort: string = 'newest'
+  sort: string = 'newest',
+  page: number = 1,
+  limit: number = 16
 ): Promise<HierarchicalCatalogResult> {
   if (cleanSegments.length === 0) {
     return {
@@ -80,34 +158,42 @@ async function resolveHierarchicalCatalogInternal(
         breadcrumbs: [{ label: 'Shop All', href: '/products' }],
         pageTitle: 'ALL COLLECTIONS',
         pageSubtitle: 'Minimalist luxury apparel crafted in India.',
-        pageDescription: 'Explore our comprehensive catalog of elevated essentials, contemporary tailoring, and seasonal drops.',
+        pageDescription:
+          'Explore our comprehensive catalog of elevated essentials, contemporary tailoring, and seasonal drops.',
         breadcrumbString: 'LEXIDO · EDITORIAL',
         subtags: [{ label: 'All' }],
         isProduct: false,
       },
       items: [],
+      total: 0,
+      page,
+      limit,
+      totalPages: 0,
     };
   }
 
-  // 1. Check if the last segment matches an individual product slug
+  // 1. Fetch cached categories in parallel with potential product slug check
   const lastSegment = cleanSegments[cleanSegments.length - 1];
-  let matchedProduct: typeof products.$inferSelect | null = null;
+  const lastNorm = normalizeSlug(lastSegment);
 
-  try {
-    if (db) {
-      const [prod] = await db
-        .select()
-        .from(products)
-        .where(and(eq(products.slug, lastSegment), sql`${products.deletedAt} IS NULL`))
-        .limit(1);
+  const [allCats, matchedProdRows] = await Promise.all([
+    getCachedCategories().catch(() => [] as Array<typeof categories.$inferSelect>),
+    db
+      ? db
+          .select()
+          .from(products)
+          .where(
+            and(
+              or(eq(products.slug, lastSegment), eq(products.slug, lastNorm)),
+              sql`${products.deletedAt} IS NULL`
+            )
+          )
+          .limit(1)
+          .catch(() => [] as Array<typeof products.$inferSelect>)
+      : Promise.resolve([]),
+  ]);
 
-      if (prod) {
-        matchedProduct = prod;
-      }
-    }
-  } catch (err) {
-    console.warn('resolveHierarchicalCatalog product lookup warning:', err);
-  }
+  const matchedProduct = matchedProdRows[0] || null;
 
   // If this route points to an exact product
   if (matchedProduct) {
@@ -130,13 +216,19 @@ async function resolveHierarchicalCatalogInternal(
         isProduct: true,
         breadcrumbs,
         pageTitle: matchedProduct.name,
-        pageSubtitle: matchedProduct.gender ? `${formatTaxonomyTitle(matchedProduct.gender)}'s Collection` : 'Lexido Atelier',
+        pageSubtitle: matchedProduct.gender
+          ? `${formatTaxonomyTitle(matchedProduct.gender)}'s Collection`
+          : 'Lexido Atelier',
         pageDescription: matchedProduct.description || '',
         breadcrumbString: breadcrumbs.map((b) => b.label).join(' · '),
         subtags: [{ label: 'All' }],
         heroImage: null,
       },
       items: [],
+      total: 1,
+      page: 1,
+      limit: 1,
+      totalPages: 1,
     };
   }
 
@@ -158,200 +250,51 @@ async function resolveHierarchicalCatalogInternal(
     childSlug = cleanSegments[1];
   }
 
-  // 3. Database Category Lookups
+  // 3. In-Memory Category Lookups (0ms, zero DB roundtrips)
   let matchedCategory: typeof categories.$inferSelect | null = null;
   let matchedChildCategory: typeof categories.$inferSelect | null = null;
   let childCategories: Array<typeof categories.$inferSelect> = [];
 
-  try {
-    if (db) {
-      // 3a. Resolve audience category id if audience is provided
-      let audienceCatId: string | null = null;
-      if (audience) {
-        const [audCat] = await db
-          .select({ id: categories.id })
-          .from(categories)
-          .where(
-            and(
-              or(
-                eq(categories.slug, audience),
-                eq(categories.name, audience),
-                ilike(categories.name, audience)
-              ),
-              sql`${categories.deletedAt} IS NULL`,
-              eq(categories.isActive, true)
-            )
-          )
-          .limit(1);
-        if (audCat) {
-          audienceCatId = audCat.id;
-        }
+  const audienceCat = audience
+    ? allCats.find(
+        (c) =>
+          normalizeSlug(c.slug) === normalizeSlug(audience!) ||
+          c.name.toLowerCase() === audience!.toLowerCase()
+      )
+    : undefined;
+
+  if (categorySlug) {
+    let cat: typeof categories.$inferSelect | undefined;
+    if (audienceCat) {
+      cat = findCategoryInMemory(allCats, categorySlug, audienceCat.id);
+    }
+    if (!cat) {
+      cat = findCategoryInMemory(allCats, categorySlug);
+    }
+
+    if (cat) {
+      matchedCategory = cat;
+      childCategories = allCats
+        .filter((c) => c.parentId === cat!.id)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    if (childSlug) {
+      let childCat: typeof categories.$inferSelect | undefined;
+      if (matchedCategory) {
+        childCat = findCategoryInMemory(allCats, childSlug, matchedCategory.id);
       }
-
-      if (categorySlug) {
-        // Find primary or sub-category
-        const cleanNoHyphen = categorySlug.replace(/[-_]/g, '');
-        const cleanWithHyphen = categorySlug.replace(/[-_]/g, '-');
-        const cleanWithSpace = categorySlug.replace(/[-_]/g, ' ');
-
-        let cat: typeof categories.$inferSelect | undefined;
-
-        // If audience was specified, prioritize category under this audience parent
-        if (audienceCatId) {
-          const [audChild] = await db
-            .select()
-            .from(categories)
-            .where(
-              and(
-                eq(categories.parentId, audienceCatId),
-                or(
-                  eq(categories.slug, categorySlug),
-                  eq(categories.slug, cleanNoHyphen),
-                  eq(categories.slug, cleanWithHyphen),
-                  ilike(categories.slug, `%${cleanNoHyphen}%`),
-                  ilike(categories.slug, `%${cleanWithHyphen}%`),
-                  ilike(categories.name, `%${cleanWithSpace}%`)
-                ),
-                sql`${categories.deletedAt} IS NULL`,
-                eq(categories.isActive, true)
-              )
-            )
-            .limit(1);
-          cat = audChild;
-        }
-
-        // Fallback to global category match if not found under specific audience
-        if (!cat) {
-          const [globalCat] = await db
-            .select()
-            .from(categories)
-            .where(
-              and(
-                or(
-                  eq(categories.slug, categorySlug),
-                  eq(categories.slug, cleanNoHyphen),
-                  eq(categories.slug, cleanWithHyphen),
-                  ilike(categories.slug, `%${cleanNoHyphen}%`),
-                  ilike(categories.slug, `%${cleanWithHyphen}%`),
-                  ilike(categories.name, `%${cleanWithSpace}%`)
-                ),
-                sql`${categories.deletedAt} IS NULL`,
-                eq(categories.isActive, true)
-              )
-            )
-            .limit(1);
-          cat = globalCat;
-        }
-
-        if (cat) {
-          matchedCategory = cat;
-
-          // Fetch child categories for subtag pills
-          childCategories = await db
-            .select()
-            .from(categories)
-            .where(
-              and(
-                eq(categories.parentId, cat.id),
-                sql`${categories.deletedAt} IS NULL`,
-                eq(categories.isActive, true)
-              )
-            )
-            .orderBy(asc(categories.name));
-        }
-
-        // If childSlug is provided, find child category definition
-        if (childSlug) {
-          const childNoHyphen = childSlug.replace(/[-_]/g, '');
-          const childWithHyphen = childSlug.replace(/[-_]/g, '-');
-          const childWithSpace = childSlug.replace(/[-_]/g, ' ');
-
-          let childCat: typeof categories.$inferSelect | undefined;
-
-          // If matchedCategory is found, prioritize child categories under it
-          if (matchedCategory) {
-            const [matchedChild] = await db
-              .select()
-              .from(categories)
-              .where(
-                and(
-                  eq(categories.parentId, matchedCategory.id),
-                  or(
-                    eq(categories.slug, childSlug),
-                    eq(categories.slug, childNoHyphen),
-                    eq(categories.slug, childWithHyphen),
-                    ilike(categories.slug, `%${childNoHyphen}%`),
-                    ilike(categories.name, `%${childWithSpace}%`)
-                  ),
-                  sql`${categories.deletedAt} IS NULL`,
-                  eq(categories.isActive, true)
-                )
-              )
-              .limit(1);
-            childCat = matchedChild;
-          }
-
-          if (!childCat) {
-            const [globalChild] = await db
-              .select()
-              .from(categories)
-              .where(
-                and(
-                  or(
-                    eq(categories.slug, childSlug),
-                    eq(categories.slug, childNoHyphen),
-                    eq(categories.slug, childWithHyphen),
-                    ilike(categories.slug, `%${childNoHyphen}%`),
-                    ilike(categories.name, `%${childWithSpace}%`)
-                  ),
-                  sql`${categories.deletedAt} IS NULL`,
-                  eq(categories.isActive, true)
-                )
-              )
-              .limit(1);
-            childCat = globalChild;
-          }
-
-          if (childCat) {
-            matchedChildCategory = childCat;
-          }
-        }
-      } else if (audience) {
-        // Look up top-level category row for audience (e.g. 'men', 'women', 'kids') only for subtags navigation
-        // DO NOT set matchedCategory = audCat, because top audience is not a product category filter!
-        const [audCat] = await db
-          .select()
-          .from(categories)
-          .where(
-            and(
-              or(
-                eq(categories.slug, audience),
-                eq(categories.name, audience)
-              ),
-              sql`${categories.deletedAt} IS NULL`,
-              eq(categories.isActive, true)
-            )
-          )
-          .limit(1);
-
-        if (audCat) {
-          // Fetch direct subcategories under this top-level category
-          childCategories = await db
-            .select()
-            .from(categories)
-            .where(
-              and(
-                eq(categories.parentId, audCat.id),
-                sql`${categories.deletedAt} IS NULL`,
-                eq(categories.isActive, true)
-              )
-            )
-            .orderBy(asc(categories.name));
-        }
+      if (!childCat) {
+        childCat = findCategoryInMemory(allCats, childSlug);
+      }
+      if (childCat) {
+        matchedChildCategory = childCat;
       }
     }
-  } catch (err) {
-    console.warn('resolveHierarchicalCatalog category lookup warning:', err);
+  } else if (audience && audienceCat) {
+    childCategories = allCats
+      .filter((c) => c.parentId === audienceCat.id)
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   // 4. Construct Structured Breadcrumbs
@@ -382,8 +325,10 @@ async function resolveHierarchicalCatalogInternal(
   }
 
   // 5. Build Titles and Meta Descriptions
-  const categoryTitle = matchedCategory?.name || (categorySlug ? formatTaxonomyTitle(categorySlug) : '');
-  const childTitle = matchedChildCategory?.name || (childSlug ? formatTaxonomyTitle(childSlug) : '');
+  const categoryTitle =
+    matchedCategory?.name || (categorySlug ? formatTaxonomyTitle(categorySlug) : '');
+  const childTitle =
+    matchedChildCategory?.name || (childSlug ? formatTaxonomyTitle(childSlug) : '');
   const audienceTitle = audience ? formatTaxonomyTitle(audience) : '';
 
   let pageTitle = 'COLLECTIONS';
@@ -399,18 +344,23 @@ async function resolveHierarchicalCatalogInternal(
     if (categoryTitle.toLowerCase() === audienceTitle.toLowerCase()) {
       const deptConfig = audience ? DEPARTMENTS[audience] : undefined;
       pageTitle = deptConfig?.title || `${audienceTitle.toUpperCase()}'S COLLECTION`;
-      pageSubtitle = deptConfig?.subtitle || `Elevated essentials curated for ${audienceTitle.toLowerCase()}`;
+      pageSubtitle =
+        deptConfig?.subtitle || `Elevated essentials curated for ${audienceTitle.toLowerCase()}`;
     } else {
       pageTitle = `${audienceTitle.toUpperCase()}'S ${categoryTitle.toUpperCase()}`;
       pageSubtitle = `Elevated ${categoryTitle.toLowerCase()} essentials curated for ${audienceTitle.toLowerCase()}`;
     }
   } else if (categorySlug && categoryTitle) {
     pageTitle = `${categoryTitle.toUpperCase()} COLLECTION`;
-    pageSubtitle = matchedCategory?.description || `Curated ${categoryTitle.toLowerCase()} garments with atelier precision`;
+    pageSubtitle =
+      matchedCategory?.description ||
+      `Curated ${categoryTitle.toLowerCase()} garments with atelier precision`;
   } else if (audienceTitle) {
     const deptConfig = audience ? DEPARTMENTS[audience] : undefined;
     pageTitle = deptConfig?.title || `${audienceTitle.toUpperCase()}'S COLLECTION`;
-    pageSubtitle = deptConfig?.subtitle || `Explore luxury apparel, contemporary streetwear, and refined essentials for ${audienceTitle.toLowerCase()}`;
+    pageSubtitle =
+      deptConfig?.subtitle ||
+      `Explore luxury apparel, contemporary streetwear, and refined essentials for ${audienceTitle.toLowerCase()}`;
   }
 
   const breadcrumbString = breadcrumbs.map((b) => b.label.toUpperCase()).join(' · ');
@@ -420,11 +370,7 @@ async function resolveHierarchicalCatalogInternal(
     `Shop ${pageTitle} at Lexido — minimalist luxury apparel, organic textiles, and atelier precision.`;
 
   // 6. Build Interactive Subtags / Filter Pills
-  // When at /men: subtags show categories (Streetwear, Gym Wear, Old Money...)
-  // When at /men/streetwear: subtags show child categories (Oversized T-Shirts, Hoodies...)
-  // When at /men/streetwear/oversized-t-shirts: subtags show sibling child categories
   const subtags: Array<{ label: string; href?: string; slug?: string }> = [];
-
   const audiencePrefix = audience ? `/${audience}` : '';
   const categoryPrefix = categorySlug ? `${audiencePrefix}/${categorySlug}` : audiencePrefix;
 
@@ -440,60 +386,22 @@ async function resolveHierarchicalCatalogInternal(
         slug: c.slug,
       });
     }
-  } else if (categorySlug && !childSlug) {
-    // Curated fallback child categories for popular categories
-    const commonChildMap: Record<string, string[]> = {
-      streetwear: ['Oversized T-Shirts', 'Graphic T-Shirts', 'Oversized Hoodies', 'Zip Hoodies', 'Cargo Pants', 'Baggy Jeans', 'Denim Jackets', 'Shorts'],
-      gymwear: ['Signature Gym Set', 'Training Joggers', 'Drop Armhole Tanks', 'Compression Tops', 'Fleece Shorts'],
-      'old-money': ['Oxford Cotton Shirts', 'Cashmere Crewnecks', 'French Linen Trousers', 'Double-Breasted Blazers', 'Classic Trench Coats'],
-      casual: ['Crewneck Tees', 'Pique Polo Shirts', 'Denim Overshirts', 'Relaxed Chinos', 'Straight Leg Jeans'],
-      formal: ['Two-Piece Suits', 'Dress Shirts', 'Tuxedo Jackets', 'Wool Trousers', 'Oxford Shoes'],
-      winter: ['Down Puffer Jackets', 'Wool Overcoats', 'Merino Base Layers', 'Fleece Lined Joggers'],
-      accessories: ['Leather Duffle Bags', 'Automatic Watches', 'Silver Chains', 'Aviator Sunglasses', 'Atelier Wallets'],
-    };
-
-    const curatedChildren = commonChildMap[categorySlug.toLowerCase()] || [];
-    if (curatedChildren.length > 0) {
-      subtags.push({ label: `All ${categoryTitle}`, href: categoryPrefix });
-      for (const ch of curatedChildren) {
-        const slug = ch.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        subtags.push({
-          label: ch,
-          href: `${categoryPrefix}/${slug}`,
-          slug,
-        });
-      }
-    } else {
-      subtags.push({ label: 'All' });
-    }
   } else if (audience && !categorySlug) {
-    // At top audience level (e.g. /men or /women)
     subtags.push({ label: `All ${audienceTitle}`, href: audiencePrefix });
-    if (childCategories.length > 0) {
-      for (const cat of childCategories) {
-        subtags.push({
-          label: cat.name,
-          href: `${audiencePrefix}/${cat.slug}`,
-          slug: cat.slug,
-        });
-      }
-    } else {
-      const topCategories = ['Streetwear', 'Gym Wear', 'Old Money', 'Casual', 'Formal', 'Winter Collection', 'Accessories'];
-      for (const catName of topCategories) {
-        const slug = catName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        subtags.push({
-          label: catName,
-          href: `${audiencePrefix}/${slug}`,
-          slug,
-        });
-      }
+    for (const cat of childCategories) {
+      subtags.push({
+        label: cat.name,
+        href: `${audiencePrefix}/${cat.slug}`,
+        slug: cat.slug,
+      });
     }
   } else {
     subtags.push({ label: 'All' });
   }
 
-  // 7. Query Database Products
+  // 7. Single Paginated Database Products Query
   let items: ProductData[] = [];
+  let total = 0;
 
   try {
     if (db) {
@@ -505,45 +413,55 @@ async function resolveHierarchicalCatalogInternal(
       // A. Filter by Audience / Gender
       if (audience) {
         if (audience === 'men') {
-          conditions.push(or(sql`${products.gender} IS NULL`, eq(sql`lower(${products.gender})`, 'men'), eq(sql`lower(${products.gender})`, 'unisex'), eq(sql`lower(${products.gender})`, 'male')));
+          conditions.push(
+            or(
+              sql`${products.gender} IS NULL`,
+              eq(sql`lower(${products.gender})`, 'men'),
+              eq(sql`lower(${products.gender})`, 'unisex'),
+              eq(sql`lower(${products.gender})`, 'male')
+            )
+          );
         } else if (audience === 'women') {
-          conditions.push(or(sql`${products.gender} IS NULL`, eq(sql`lower(${products.gender})`, 'women'), eq(sql`lower(${products.gender})`, 'unisex'), eq(sql`lower(${products.gender})`, 'female')));
+          conditions.push(
+            or(
+              sql`${products.gender} IS NULL`,
+              eq(sql`lower(${products.gender})`, 'women'),
+              eq(sql`lower(${products.gender})`, 'unisex'),
+              eq(sql`lower(${products.gender})`, 'female')
+            )
+          );
         } else if (audience === 'kids') {
-          conditions.push(or(sql`${products.gender} IS NULL`, eq(sql`lower(${products.gender})`, 'kids'), eq(sql`lower(${products.gender})`, 'boys'), eq(sql`lower(${products.gender})`, 'girls')));
+          conditions.push(
+            or(
+              sql`${products.gender} IS NULL`,
+              eq(sql`lower(${products.gender})`, 'kids'),
+              eq(sql`lower(${products.gender})`, 'boys'),
+              eq(sql`lower(${products.gender})`, 'girls')
+            )
+          );
         } else if (audience === 'unisex') {
           conditions.push(eq(sql`lower(${products.gender})`, 'unisex'));
         }
       }
 
-      // B. Filter by Category (Recursive 3-Tier Hierarchy: Root -> Subcategories -> Child Categories)
-      if (matchedCategory) {
-        const catId = matchedCategory.id;
-        const catCondition = or(
-          eq(products.categoryId, catId),
-          sql`exists (
-            select 1 from ${productCategories}
-            where ${productCategories.productId} = ${products.id} and ${productCategories.categoryId} = ${catId}
-          )`,
-          sql`exists (
-            with recursive cat_tree as (
-              select id from ${categories} where id = ${catId}
-              union all
-              select c.id from ${categories} c
-              join cat_tree ct on c.parent_id = ct.id
-              where c.deleted_at is null
+      // B. Filter by Child or Parent Category using pre-resolved in-memory descendant IDs (no recursive SQL CTE)
+      const targetCat = matchedChildCategory || matchedCategory;
+      if (targetCat) {
+        const descendantIds = collectDescendantIds(targetCat.id, allCats);
+        conditions.push(
+          or(
+            inArray(products.categoryId, descendantIds),
+            inArray(
+              products.id,
+              db
+                .select({ productId: productCategories.productId })
+                .from(productCategories)
+                .where(inArray(productCategories.categoryId, descendantIds))
             )
-            select 1 from cat_tree ct
-            where ct.id = ${products.categoryId}
-               or exists (
-                 select 1 from ${productCategories} pc
-                 where pc.product_id = ${products.id} and pc.category_id = ct.id
-               )
-          )`
+          )
         );
-        conditions.push(catCondition);
       } else if (categorySlug) {
-        // Fallback matching category by name or collection tag
-        const cleanCatName = categorySlug.replace(/[-_]/g, ' ');
+        const cleanCatName = normalizeSlug(categorySlug).replace(/-/g, ' ');
         conditions.push(
           or(
             ilike(products.name, `%${cleanCatName}%`),
@@ -553,21 +471,8 @@ async function resolveHierarchicalCatalogInternal(
         );
       }
 
-      // C. Filter by Child Category / Micro Category / Fit
-      if (matchedChildCategory) {
-        const childId = matchedChildCategory.id;
-        conditions.push(
-          or(
-            eq(products.categoryId, childId),
-            sql`exists (
-              select 1 from ${productCategories}
-              where ${productCategories.productId} = ${products.id} and ${productCategories.categoryId} = ${childId}
-            )`
-          )
-        );
-      } else if (childSlug) {
-        // Smart attribute & keyword matching (e.g. 'oversized-shirt' -> fit 'Oversized' or name 'Shirt')
-        const childKeywords = childSlug.split(/[-_]+/).filter(Boolean);
+      if (!matchedChildCategory && childSlug) {
+        const childKeywords = normalizeSlug(childSlug).split('-').filter(Boolean);
         const childClauses = childKeywords.map((w) =>
           or(
             ilike(products.name, `%${w}%`),
@@ -580,46 +485,60 @@ async function resolveHierarchicalCatalogInternal(
         }
       }
 
-      // Sort Order
       let orderByClause = desc(products.createdAt);
       if (sort === 'price-low') orderByClause = asc(products.price);
       if (sort === 'price-high') orderByClause = desc(products.price);
+
+      const offset = (page - 1) * limit;
 
       const dbProducts = await db
         .select({
           product: products,
           category: categories,
           brand: brands,
+          quantity: sql<number>`cast(coalesce((select sum(quantity) from ${inventory} where ${inventory.productId} = ${products.id}), 0) as integer)`,
           primaryImage: sql<string | null>`(select url from ${productImages} where ${productImages.productId} = ${products.id} order by ${productImages.sortOrder} asc limit 1)`,
+          images: sql<string[]>`coalesce((select array_agg(url order by sort_order asc) from ${productImages} where ${productImages.productId} = ${products.id}), array[]::text[])`,
+          fullCount: sql<number>`cast(count(*) over() as integer)`,
         })
         .from(products)
         .leftJoin(categories, eq(products.categoryId, categories.id))
         .leftJoin(brands, eq(products.brandId, brands.id))
         .where(and(...conditions))
         .orderBy(orderByClause)
-        .limit(48);
+        .limit(limit)
+        .offset(offset);
 
-      items = dbProducts.map((p) => ({
-        id: p.product.id,
-        name: p.product.name,
-        slug: p.product.slug,
-        price: Number(p.product.price),
-        compareAtPrice: p.product.compareAtPrice ? Number(p.product.compareAtPrice) : undefined,
-        category: p.category?.name || categoryTitle || pageTitle,
-        rating: 5.0,
-        reviewCount: 0,
-        images: p.primaryImage
-          ? [p.primaryImage]
-          : [
-              matchedCategory?.imageUrl ||
-                'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?q=80&w=800&auto=format&fit=crop',
-            ],
-        badges: childTitle ? [childTitle.toUpperCase()] : categoryTitle ? [categoryTitle.toUpperCase()] : [],
-        inStock: true,
-      }));
+      total = dbProducts[0]?.fullCount || 0;
 
-      // If category or child filter returned 0 items, fetch audience products as graceful fallback
-      if (items.length === 0) {
+      items = dbProducts.map((p) => {
+        const imgs =
+          p.images && p.images.length > 0
+            ? p.images
+            : p.primaryImage
+            ? [p.primaryImage]
+            : [];
+        return {
+          id: p.product.id,
+          name: p.product.name,
+          slug: p.product.slug,
+          price: Number(p.product.price),
+          compareAtPrice: p.product.compareAtPrice ? Number(p.product.compareAtPrice) : undefined,
+          category: p.category?.name || categoryTitle || pageTitle,
+          brand: p.brand?.name || undefined,
+          fit: p.product.fit || undefined,
+          rating: 5.0,
+          reviewCount: 0,
+          images: imgs,
+          imageUrl: imgs[0] || undefined,
+          badges: childTitle ? [childTitle.toUpperCase()] : categoryTitle ? [categoryTitle.toUpperCase()] : [],
+          quantity: p.quantity ?? 0,
+          inStock: (p.quantity ?? 0) > 0,
+        };
+      });
+
+      // Graceful fallback when a category has no directly assigned products yet (page 1 only)
+      if (items.length === 0 && page === 1) {
         const relaxedConditions: any[] = [
           sql`${products.deletedAt} IS NULL`,
           eq(products.status, 'active'),
@@ -637,34 +556,44 @@ async function resolveHierarchicalCatalogInternal(
             product: products,
             category: categories,
             brand: brands,
+            quantity: sql<number>`cast(coalesce((select sum(quantity) from ${inventory} where ${inventory.productId} = ${products.id}), 0) as integer)`,
             primaryImage: sql<string | null>`(select url from ${productImages} where ${productImages.productId} = ${products.id} order by ${productImages.sortOrder} asc limit 1)`,
+            images: sql<string[]>`coalesce((select array_agg(url order by sort_order asc) from ${productImages} where ${productImages.productId} = ${products.id}), array[]::text[])`,
           })
           .from(products)
           .leftJoin(categories, eq(products.categoryId, categories.id))
           .leftJoin(brands, eq(products.brandId, brands.id))
           .where(and(...relaxedConditions))
           .orderBy(orderByClause)
-          .limit(24);
+          .limit(limit);
 
         if (fallbackDbProducts.length > 0) {
-          items = fallbackDbProducts.map((p) => ({
-            id: p.product.id,
-            name: p.product.name,
-            slug: p.product.slug,
-            price: Number(p.product.price),
-            compareAtPrice: p.product.compareAtPrice ? Number(p.product.compareAtPrice) : undefined,
-            category: p.category?.name || categoryTitle || pageTitle,
-            rating: 5.0,
-            reviewCount: 0,
-            images: p.primaryImage
-              ? [p.primaryImage]
-              : [
-                  matchedCategory?.imageUrl ||
-                    'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?q=80&w=800&auto=format&fit=crop',
-                ],
-            badges: ['FEATURED COLLECTION'],
-            inStock: true,
-          }));
+          total = fallbackDbProducts.length;
+          items = fallbackDbProducts.map((p) => {
+            const imgs =
+              p.images && p.images.length > 0
+                ? p.images
+                : p.primaryImage
+                ? [p.primaryImage]
+                : [];
+            return {
+              id: p.product.id,
+              name: p.product.name,
+              slug: p.product.slug,
+              price: Number(p.product.price),
+              compareAtPrice: p.product.compareAtPrice ? Number(p.product.compareAtPrice) : undefined,
+              category: p.category?.name || categoryTitle || pageTitle,
+              brand: p.brand?.name || undefined,
+              fit: p.product.fit || undefined,
+              rating: 5.0,
+              reviewCount: 0,
+              images: imgs,
+              imageUrl: imgs[0] || undefined,
+              badges: ['FEATURED COLLECTION'],
+              quantity: p.quantity ?? 0,
+              inStock: (p.quantity ?? 0) > 0,
+            };
+          });
         }
       }
     }
@@ -677,6 +606,8 @@ async function resolveHierarchicalCatalogInternal(
     matchedCategory?.imageUrl ||
     (audience ? DEPARTMENTS[audience]?.heroImage : null) ||
     null;
+
+  const totalPages = Math.ceil(total / limit);
 
   return {
     resolution: {
@@ -697,6 +628,9 @@ async function resolveHierarchicalCatalogInternal(
       heroImage,
     },
     items,
+    total,
+    page,
+    limit,
+    totalPages,
   };
 }
-

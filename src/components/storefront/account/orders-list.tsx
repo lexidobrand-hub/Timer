@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Icon } from '@/components/ui/icon';
 import { Button } from '@/components/ui/button';
 import { OrderPresenter } from '@/core/order/order.presenter';
+import { isOrderPaymentFailedOrAbandoned } from '@/core/order/order-profit';
 
 export interface OrdersListProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,7 +19,13 @@ export interface OrdersListProps {
  * Customer order history list table.
  */
 export function OrdersList({ orders }: OrdersListProps) {
-  if (orders.length === 0) {
+  // Filter out unpaid/abandoned online payment attempts so customers only see real orders
+  const visibleOrders = React.useMemo(
+    () => orders.filter((o) => !isOrderPaymentFailedOrAbandoned(o)),
+    [orders]
+  );
+
+  if (visibleOrders.length === 0) {
     return (
       <Card className="border-border bg-card shadow-xs text-center py-12 w-full">
         <CardContent className="flex flex-col items-center justify-center">
@@ -51,7 +58,7 @@ export function OrdersList({ orders }: OrdersListProps) {
             </TableRow>
           </TableHeader>
           <TableBody className="divide-y divide-border/60">
-            {orders.map((order) => {
+            {visibleOrders.map((order) => {
               const statusClass: Record<string, string> = {
                 pending: 'bg-yellow-500/10 text-yellow-600',
                 processing: 'bg-blue-500/10 text-blue-600',

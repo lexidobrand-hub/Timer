@@ -4,8 +4,8 @@ import { db } from '@/lib/db';
 import { navigationMenus, navigationItems, navigationPromotions } from '@/lib/db/schema/catalog/navigation';
 import { categories } from '@/lib/db/schema/catalog/categories';
 import { eq, and, asc, isNull, inArray, sql } from 'drizzle-orm';
-import { revalidatePath } from 'next/cache';
-import { getOrSetCached } from '@/core/performance/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
+import { getOrSetCached, invalidateCacheTag } from '@/core/performance/cache';
 
 export interface DbMegamenuCollection {
   id: string;
@@ -35,7 +35,7 @@ function resolveCuratedCategoryImage(labelOrSlug: string, explicitUrl?: string |
   if (term.includes('winter') || term.includes('coat') || term.includes('jacket')) return 'https://images.unsplash.com/photo-1544441893-675973e31985?q=80&w=1200&auto=format&fit=crop';
   if (term.includes('access') || term.includes('watch') || term.includes('bag')) return 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?q=80&w=1200&auto=format&fit=crop';
   if (term.includes('hoodie') || term.includes('sweat')) return 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?q=80&w=1200&auto=format&fit=crop';
-  if (term.includes('denim') || term.includes('jean')) return 'https://images.unsplash.com/photo-1542272604-780c96856592?q=80&w=1200&auto=format&fit=crop';
+  if (term.includes('denim') || term.includes('jean')) return 'https://images.unsplash.com/photo-1509631179647-0177331693ae?q=80&w=1200&auto=format&fit=crop';
 
   return 'https://images.unsplash.com/photo-1509631179647-0177331693ae?q=80&w=1200&auto=format&fit=crop';
 }
@@ -309,8 +309,11 @@ export async function createNavigationMenuAction(formData: FormData): Promise<{ 
       isActive: true,
     });
 
+    invalidateCacheTag('navigation', 'categories', 'catalog');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (revalidateTag as any)('navigation', 'max');
     revalidatePath('/admin/navigation');
-    revalidatePath('/');
+    revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
     console.error('Create navigation menu error:', err);
@@ -324,8 +327,11 @@ export async function createNavigationMenuAction(formData: FormData): Promise<{ 
 export async function deleteNavigationMenuAction(menuId: string): Promise<{ success: boolean; error?: string }> {
   try {
     await db.delete(navigationMenus).where(eq(navigationMenus.id, menuId));
+    invalidateCacheTag('navigation', 'categories', 'catalog');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (revalidateTag as any)('navigation', 'max');
     revalidatePath('/admin/navigation');
-    revalidatePath('/');
+    revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
     console.error('Delete navigation menu error:', err);
@@ -366,8 +372,11 @@ export async function createNavigationItemAction(formData: FormData): Promise<{ 
     });
 
     console.log(`[Navigation Item Created] ${label}`);
+    invalidateCacheTag('navigation', 'categories', 'catalog');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (revalidateTag as any)('navigation', 'max');
     revalidatePath('/admin/navigation');
-    revalidatePath('/');
+    revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
     console.error('Create navigation item error:', err);
@@ -406,8 +415,11 @@ export async function updateNavigationItemAction(formData: FormData): Promise<{ 
       })
       .where(eq(navigationItems.id, itemId));
 
+    invalidateCacheTag('navigation', 'categories', 'catalog');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (revalidateTag as any)('navigation', 'max');
     revalidatePath('/admin/navigation');
-    revalidatePath('/');
+    revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
     console.error('Update navigation item error:', err);
@@ -444,8 +456,11 @@ export async function updateNavigationPromotionAction(formData: FormData): Promi
       .where(eq(navigationPromotions.id, promoId));
 
     console.log(`[Navigation Promotion Updated] ID: ${promoId}`);
+    invalidateCacheTag('navigation', 'categories', 'catalog');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (revalidateTag as any)('navigation', 'max');
     revalidatePath('/admin/navigation');
-    revalidatePath('/');
+    revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
     console.error('Update navigation promotion error:', err);
@@ -463,8 +478,11 @@ export async function deleteNavigationItemAction(itemId: string): Promise<{ succ
     // Delete the item itself
     await db.delete(navigationItems).where(eq(navigationItems.id, itemId));
 
+    invalidateCacheTag('navigation', 'categories', 'catalog');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (revalidateTag as any)('navigation', 'max');
     revalidatePath('/admin/navigation');
-    revalidatePath('/');
+    revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
     console.error('Delete navigation item error:', err);

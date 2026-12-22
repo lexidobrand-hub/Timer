@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import bundledCmsStorage from '@/lib/cms/cms-storage.json';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { PageConfig, SiteDesignTokens, NavAppearanceConfig, FooterConfig } from '@/types/cms';
 import { defaultHomepageConfig, defaultNavAppearanceConfig, defaultFooterConfig } from '@/lib/cms/defaults';
 import { homepageService, type SeasonalCampaignData } from '@/core/storefront/homepage.service';
@@ -135,8 +135,10 @@ export async function publishStorefrontBuilderBatchAction(
       }
     }
 
-    // 3. Invalidate homepage aggregated cache & revalidate storefront route ONCE
+    // 3. Invalidate homepage aggregated cache, global Next.js CMS data cache, & revalidate storefront route ONCE
     invalidateCacheTag('homepage');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (revalidateTag as any)('cms', 'max');
     revalidatePath('/');
     revalidatePath('/', 'layout');
 
@@ -204,6 +206,8 @@ export async function saveCmsPageConfigAction(
 
     // 4. Only revalidate if explicitly requested (e.g. on manual publish)
     if (options?.revalidate === true) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (revalidateTag as any)('cms', 'max');
       revalidatePath('/');
       revalidatePath('/', 'layout');
     }

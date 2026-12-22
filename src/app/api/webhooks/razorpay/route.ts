@@ -82,16 +82,27 @@ export async function POST(req: NextRequest) {
         if (razorpayPaymentId || razorpayOrderId) {
           const matchConditions = [];
           if (razorpayPaymentId) matchConditions.push(eq(payments.transactionId, razorpayPaymentId));
-          if (razorpayOrderId) matchConditions.push(eq(payments.transactionId, razorpayOrderId));
+          if (razorpayOrderId) {
+            matchConditions.push(eq(payments.transactionId, razorpayOrderId));
+            matchConditions.push(sql`${payments.providerPayload}->>'razorpayOrderId' = ${razorpayOrderId}`);
+          }
 
-          await db
+          const failedPayments = await db
             .update(payments)
             .set({
               status: 'failed',
               providerResponse: paymentEntity,
               updatedAt: new Date(),
             })
-            .where(or(...matchConditions));
+            .where(or(...matchConditions))
+            .returning({ orderId: payments.orderId });
+
+          for (const fp of failedPayments) {
+            await db
+              .update(orders)
+              .set({ status: 'cancelled', updatedAt: new Date() })
+              .where(sql`${orders.id} = ${fp.orderId} AND ${orders.status} = 'pending'`);
+          }
         }
         break;
       }

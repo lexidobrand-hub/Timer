@@ -392,6 +392,7 @@ export class OrderRepository {
       orderBy: (orders, { desc }) => [desc(orders.createdAt)],
       with: {
         items: true,
+        payments: true,
       },
     });
     return rows;
@@ -449,7 +450,7 @@ export class OrderRepository {
    */
   async getAllOrders() {
     const rows = await db.query.orders.findMany({
-      limit: 50,
+      limit: 100,
       orderBy: (orders, { desc }) => [desc(orders.createdAt)],
       with: {
         items: {
@@ -457,6 +458,7 @@ export class OrderRepository {
             variant: true,
           },
         },
+        payments: true,
       },
     });
     return rows;

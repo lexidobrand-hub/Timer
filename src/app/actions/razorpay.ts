@@ -394,3 +394,61 @@ export async function verifyAndPlaceRazorpayOrderAction(params: {
     };
   }
 }
+
+/**
+ * Marks a pre-persisted pending Razorpay order and its payment record as failed/cancelled
+ * when payment fails or the customer dismisses the payment modal.
+ */
+export async function markRazorpayPaymentFailedAction(params: {
+  razorpayOrderId: string;
+  reason?: string;
+  cancelledByUser?: boolean;
+}): Promise<{ success: boolean }> {
+  try {
+    if (!params.razorpayOrderId) return { success: false };
+
+    const matchingPayments = await db
+      .select()
+      .from(payments)
+      .where(
+        or(
+          eq(payments.transactionId, params.razorpayOrderId),
+          sql`${payments.providerPayload}->>'razorpayOrderId' = ${params.razorpayOrderId}`
+        )
+      )
+      .limit(1);
+
+    if (matchingPayments.length > 0) {
+      const payment = matchingPayments[0];
+      // Never downgrade an already succeeded payment
+      if (payment.status === 'succeeded') {
+        return { success: true };
+      }
+
+      await db
+        .update(payments)
+        .set({
+          status: 'failed',
+          providerResponse: {
+            status: params.cancelledByUser ? 'dismissed' : 'failed',
+            reason: params.reason || (params.cancelledByUser ? 'Payment modal closed by customer' : 'Payment failed'),
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(payments.id, payment.id));
+
+      await db
+        .update(orders)
+        .set({
+          status: 'cancelled',
+          updatedAt: new Date(),
+        })
+        .where(sql`${orders.id} = ${payment.orderId} AND ${orders.status} = 'pending'`);
+    }
+
+    return { success: true };
+  } catch (err) {
+    logger.warn('markRazorpayPaymentFailedAction warning:', { error: err });
+    return { success: false };
+  }
+}

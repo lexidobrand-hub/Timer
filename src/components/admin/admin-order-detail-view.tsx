@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { BarcodeScannerModal } from './barcode-scanner-modal';
+import { calculateOrderProfit, resolveOrderItemCost } from '@/core/order/order-profit';
 import { OrderPrintDialog, type PrintDocumentType } from './order-print-dialog';
 
 function playPosScanSound(success = true) {
@@ -263,24 +264,18 @@ export function AdminOrderDetailView({
     };
   });
 
-  // Calculate order financial metrics
-  const orderCost = orderItemsList.reduce((sum: number, item: any) => {
-    const itemPrice = parseFloat(item.price || '0');
-    const itemCost =
-      item.costPrice !== null && item.costPrice !== undefined
-        ? parseFloat(item.costPrice)
-        : itemPrice * 0.5;
-    const qty = item.quantity || 1;
-    return sum + itemCost * qty;
-  }, 0);
-
+  // Calculate order financial metrics consistently using shared helper
+  const {
+    orderCost,
+    totalRevenue,
+    orderProfit,
+    profitMargin,
+    isRealized: isRealizedProfit,
+  } = calculateOrderProfit(order);
   const subtotal = parseFloat(order.subtotal || order.totalAmount || '0');
-  const totalRevenue = parseFloat(order.totalAmount || '0');
   const shippingAmount = parseFloat(order.shippingAmount || '0');
   const discountAmount = parseFloat(order.discountAmount || '0');
   const taxAmount = parseFloat(order.taxAmount || '0');
-  const orderProfit = Math.max(0, totalRevenue - orderCost);
-  const profitMargin = totalRevenue > 0 ? (orderProfit / totalRevenue) * 100 : 0;
 
   // Barcode Verification Matching Logic
   const handleBarcodeScanned = (scannedValue: string) => {
@@ -693,8 +688,8 @@ export function AdminOrderDetailView({
             const price = parseFloat(item.price || '0');
             const qty = item.quantity || 1;
             const lineTotal = price * qty;
-            const cost = item.costPrice ? parseFloat(item.costPrice) : price * 0.5;
-            const lineProfit = Math.max(0, lineTotal - cost * qty);
+            const { unitCost: cost } = resolveOrderItemCost(item);
+            const lineProfit = isRealizedProfit ? lineTotal - cost * qty : 0;
             const isVerified = Boolean(verifiedItemIds[item.id]);
             const sku = item.sku || 'N/A';
             const barcode = item.variant?.barcode || sku;

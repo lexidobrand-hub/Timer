@@ -12,13 +12,16 @@ import { toast } from 'sonner';
 import { OrderDetailSheet } from '@/components/admin/order-detail-sheet';
 import { BarcodeScannerModal } from '@/components/admin/barcode-scanner-modal';
 import { OrderPrintDialog } from '@/components/admin/order-print-dialog';
+import { calculateOrderProfit } from '@/core/order/order-profit';
 
 interface OrderItem {
   id: string;
+  orderNumber?: string | null;
   createdAt: Date;
   totalAmount: string;
   status: string;
   items: any[];
+  payments?: any[];
   shippingAddress: any;
 }
 
@@ -172,14 +175,33 @@ export function OrdersList({
     return `SO-${Math.abs(hash).toString(16).slice(0, 8).toUpperCase()}`;
   };
 
-  const ordersCount = orders.length;
-  const pendingCount = orders.filter((o) => o.status === 'pending').length;
-  const splitOrdersCount = orders.filter((o) => o.items.length > 1).length;
-  const dispatchedCount = orders.filter((o) => o.status === 'shipped' || o.status === 'delivered').length;
+  const [orderTab, setOrderTab] = React.useState<'active' | 'failed' | 'all'>('active');
 
-  // Transform data for table display
-  const tableData = React.useMemo(() => {
-    return orders.map((order) => {
+  // Pre-build O(1) lookup maps to avoid repeated linear scans per order item
+  const supplierMap = React.useMemo(() => {
+    const map = new Map<string, SuppliersItem>();
+    activeSuppliers.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [activeSuppliers]);
+
+  const productSupplierMap = React.useMemo(() => {
+    const map = new Map<string, SuppliersItem>();
+    mappedLinks.forEach((link) => {
+      const sup = supplierMap.get(link.supplierId);
+      if (sup) map.set(link.productId, sup);
+    });
+    return map;
+  }, [mappedLinks, supplierMap]);
+
+  // Transform data + compute all summary metrics in a single O(N) pass
+  const { enrichedOrders, activeOrders, failedOrders, metrics } = React.useMemo(() => {
+    let activeCount = 0;
+    let failedCount = 0;
+    let pendingCount = 0;
+    let dispatchedCount = 0;
+    let totalProfitSum = 0;
+
+    const allEnriched = orders.map((order) => {
       const orderDate = new Date(order.createdAt).toLocaleDateString('en-IN', {
         month: 'numeric',
         day: 'numeric',
@@ -187,24 +209,21 @@ export function OrdersList({
       });
 
       const orderNumber =
+        order.orderNumber ||
         order.shippingAddress?.orderNumber ||
         `LX${new Date(order.createdAt).getTime().toString().slice(-10)}`;
 
       const email = order.shippingAddress?.email || 'customer@example.com';
       const city = order.shippingAddress?.city || 'Mumbai';
 
-      // Routing split groups
+      // Routing split groups using O(1) Map lookup
       const groups: Record<
         string,
         { items: any[]; supplierName: string; isPartner: boolean }
       > = {};
 
-      order.items.forEach((item) => {
-        const mapping = mappedLinks.find((link) => link.productId === item.productId);
-        const boutique = mapping
-          ? activeSuppliers.find((s) => s.id === mapping.supplierId)
-          : null;
-
+      (order.items || []).forEach((item) => {
+        const boutique = productSupplierMap.get(item.productId) || null;
         const key = boutique ? `partner-${boutique.id}` : 'lexido';
         if (!groups[key]) {
           groups[key] = {
@@ -216,7 +235,7 @@ export function OrdersList({
         groups[key].items.push(item);
       });
 
-      const subOrdersList = Object.entries(groups).map(([key, value]) => {
+      const subOrdersList = Object.entries(groups).map(([, value]) => {
         const itemsCount = value.items.reduce((sum, item) => sum + item.quantity, 0);
         const subtotal = value.items.reduce(
           (sum, item) => sum + parseFloat(item.price) * item.quantity,
@@ -233,21 +252,18 @@ export function OrdersList({
       });
 
       const isSplit = subOrdersList.length > 1;
+      const profitData = calculateOrderProfit(order);
 
-      // Calculate snapshotted order cost & profit
-      const orderCost = (order.items || []).reduce((sum: number, item: any) => {
-        const itemPrice = parseFloat(item.price || '0');
-        const itemCost =
-          item.costPrice !== null && item.costPrice !== undefined
-            ? parseFloat(item.costPrice)
-            : itemPrice * 0.5;
-        const qty = item.quantity || 1;
-        return sum + itemCost * qty;
-      }, 0);
-
-      const orderRevenue = parseFloat(order.totalAmount || '0');
-      const orderProfit = Math.max(0, orderRevenue - orderCost);
-      const profitMargin = orderRevenue > 0 ? (orderProfit / orderRevenue) * 100 : 0;
+      if (profitData.isPaymentFailedOrAbandoned) {
+        failedCount++;
+      } else {
+        activeCount++;
+        if (order.status === 'pending') pendingCount++;
+        if (order.status === 'shipped' || order.status === 'delivered') dispatchedCount++;
+        if (profitData.isRealized) {
+          totalProfitSum += profitData.orderProfit;
+        }
+      }
 
       return {
         ...order,
@@ -257,13 +273,34 @@ export function OrdersList({
         orderDate,
         subOrdersList,
         isSplit,
-        totalAmountVal: orderRevenue,
-        orderCost,
-        orderProfit,
-        profitMargin,
+        totalAmountVal: profitData.totalRevenue,
+        orderCost: profitData.orderCost,
+        orderProfit: profitData.orderProfit,
+        profitMargin: profitData.profitMargin,
+        isRealizedProfit: profitData.isRealized,
+        isPaymentFailed: profitData.isPaymentFailedOrAbandoned,
       };
     });
-  }, [orders, mappedLinks, activeSuppliers]);
+
+    return {
+      enrichedOrders: allEnriched,
+      activeOrders: allEnriched.filter((o) => !o.isPaymentFailed),
+      failedOrders: allEnriched.filter((o) => o.isPaymentFailed),
+      metrics: {
+        ordersCount: activeCount,
+        failedCount,
+        pendingCount,
+        dispatchedCount,
+        totalProfitSum,
+      },
+    };
+  }, [orders, productSupplierMap]);
+
+  const tableData = React.useMemo(() => {
+    if (orderTab === 'failed') return failedOrders;
+    if (orderTab === 'all') return enrichedOrders;
+    return activeOrders;
+  }, [orderTab, activeOrders, failedOrders, enrichedOrders]);
 
   // Filter Configuration
   const filterConfigs: FilterConfig[] = React.useMemo(
@@ -427,14 +464,25 @@ export function OrdersList({
                 maximumFractionDigits: 0,
               })}
             </span>
-            <span className="text-[10px] text-emerald-700 font-bold">
-              +{row.orderProfit.toLocaleString('en-IN', {
-                style: 'currency',
-                currency: 'INR',
-                maximumFractionDigits: 0,
-              })}{' '}
-              ({row.profitMargin.toFixed(0)}%)
-            </span>
+            {row.isRealizedProfit ? (
+              <span
+                className={`text-[10px] font-bold ${
+                  row.orderProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                }`}
+              >
+                {row.orderProfit >= 0 ? '+' : ''}
+                {row.orderProfit.toLocaleString('en-IN', {
+                  style: 'currency',
+                  currency: 'INR',
+                  maximumFractionDigits: 0,
+                })}{' '}
+                ({row.profitMargin.toFixed(0)}%)
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                {row.isPaymentFailed ? 'Payment Failed' : row.status}
+              </span>
+            )}
           </div>
         ),
       },
@@ -472,24 +520,18 @@ export function OrdersList({
     [isPending]
   );
 
-  const totalProfitSum = React.useMemo(() => {
-    return tableData
-      .filter((o) => o.status !== 'cancelled' && o.status !== 'refunded')
-      .reduce((acc, o) => acc + o.orderProfit, 0);
-  }, [tableData]);
-
   return (
     <div className="flex flex-col gap-6 text-slate-900 font-sans w-full">
       {/* Metric summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 select-none">
         <div className="p-3.5 bg-slate-50 border border-slate-200 rounded flex flex-col justify-between h-20">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Orders</span>
-          <span className="text-2xl font-bold text-slate-900 tracking-tight font-heading">{ordersCount}</span>
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Orders</span>
+          <span className="text-2xl font-bold text-slate-900 tracking-tight font-heading">{metrics.ordersCount}</span>
         </div>
         <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded flex flex-col justify-between h-20">
           <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Realized Profit</span>
           <span className="text-2xl font-black text-emerald-700 tracking-tight font-heading">
-            {totalProfitSum.toLocaleString('en-IN', {
+            {metrics.totalProfitSum.toLocaleString('en-IN', {
               style: 'currency',
               currency: 'INR',
               maximumFractionDigits: 0,
@@ -498,20 +540,61 @@ export function OrdersList({
         </div>
         <div className="p-3.5 bg-slate-50 border border-slate-200 rounded flex flex-col justify-between h-20">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending Processing</span>
-          <span className="text-2xl font-bold text-slate-900 tracking-tight font-heading">{pendingCount}</span>
+          <span className="text-2xl font-bold text-slate-900 tracking-tight font-heading">{metrics.pendingCount}</span>
         </div>
         <div className="p-3.5 bg-slate-50 border border-slate-200 rounded flex flex-col justify-between h-20">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Dispatched Consignments</span>
-          <span className="text-2xl font-bold text-slate-900 tracking-tight font-heading">{dispatchedCount}</span>
+          <span className="text-2xl font-bold text-slate-900 tracking-tight font-heading">{metrics.dispatchedCount}</span>
         </div>
       </div>
 
-      {/* Toolbar Barcode Scanner Action */}
-      <div className="flex items-center justify-between gap-3">
+      {/* View Filter Tabs + Barcode Scanner Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 w-fit">
+          <button
+            type="button"
+            onClick={() => setOrderTab('active')}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+              orderTab === 'active'
+                ? 'bg-white text-slate-950 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-950'
+            }`}
+          >
+            Active Orders ({metrics.ordersCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setOrderTab('failed')}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition cursor-pointer flex items-center gap-1.5 ${
+              orderTab === 'failed'
+                ? 'bg-white text-rose-700 shadow-2xs'
+                : 'text-slate-600 hover:text-rose-700'
+            }`}
+          >
+            <span>Failed / Abandoned</span>
+            {metrics.failedCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 text-rose-700 font-black">
+                {metrics.failedCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setOrderTab('all')}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+              orderTab === 'all'
+                ? 'bg-white text-slate-950 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-950'
+            }`}
+          >
+            All ({enrichedOrders.length})
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={() => setGlobalScannerOpen(true)}
-          className="px-3.5 py-2 bg-slate-950 hover:bg-slate-800 text-white rounded text-xs font-bold uppercase tracking-wider transition inline-flex items-center gap-2 cursor-pointer shadow-xs"
+          className="px-3.5 py-2 bg-slate-950 hover:bg-slate-800 text-white rounded text-xs font-bold uppercase tracking-wider transition inline-flex items-center gap-2 cursor-pointer shadow-xs w-fit"
         >
           <Barcode className="w-4 h-4 text-emerald-400" />
           <span>Scan Order / AWB Barcode</span>

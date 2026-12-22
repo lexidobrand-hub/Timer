@@ -4,6 +4,7 @@ import { getCachedProducts, getCachedFilterFacets } from '@/core/performance/cac
 import { ProductMapper } from '@/core/product/product.mapper';
 import { ProductsCatalogView } from './products-catalog-view';
 import { Container } from '@/components/layout/container';
+import { Breadcrumb } from '@/components/navigation/Breadcrumb/breadcrumb';
 import { getBreadcrumbsSchema } from '@/core/seo/jsonld';
 
 export const revalidate = 60;
@@ -33,14 +34,24 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
       name: model.name,
       slug: model.slug,
       price: typeof model.price === 'string' ? parseFloat(model.price) : model.price,
-      compareAtPrice: model.compareAtPrice ? (typeof model.compareAtPrice === 'string' ? parseFloat(model.compareAtPrice) : model.compareAtPrice) : undefined,
+      compareAtPrice: model.compareAtPrice
+        ? typeof model.compareAtPrice === 'string'
+          ? parseFloat(model.compareAtPrice)
+          : model.compareAtPrice
+        : undefined,
       category: model.categoryName ?? undefined,
+      brand: model.brandName ?? undefined,
+      fit: model.fit ?? undefined,
       rating: model.rating ?? undefined,
       reviewCount: model.reviewsCount,
-      images: model.imageUrl ? [model.imageUrl] : [],
+      images: model.images && model.images.length > 0 ? model.images : model.imageUrl ? [model.imageUrl] : [],
+      imageUrl: model.imageUrl ?? undefined,
       badges: model.isNew ? ['NEW'] : [],
       inStock: model.quantity > 0,
+      quantity: model.quantity,
+      colors: model.colors || [],
       attributes: model.attributes || [],
+      variants: model.variants || [],
     };
   });
 
@@ -49,7 +60,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const limit = filters.limit || 12;
   const totalPages = Math.ceil(total / limit);
 
-  // Dynamic breadcrumbs
+  // Dynamic hierarchical breadcrumbs (Shop All -> Gender -> Parent Category -> Subcategory)
   const breadcrumbs = [{ label: 'Shop All', href: '/products' }];
   if (filters.gender) {
     breadcrumbs.push({ label: `${filters.gender.toUpperCase()}`, href: `/products?gender=${filters.gender}` });
@@ -58,7 +69,20 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     breadcrumbs.push({ label: `${filters.collection.toUpperCase()}`, href: `/products?collection=${filters.collection}` });
   }
   if (filters.category) {
-    breadcrumbs.push({ label: filters.category.toUpperCase(), href: `/products?category=${filters.category}` });
+    const catObj = facets.categories.find((c) => c.value.toLowerCase() === filters.category?.toLowerCase());
+    if (catObj?.parentId) {
+      const parentObj = facets.categories.find((c) => c.id === catObj.parentId);
+      if (parentObj && parentObj.value.toLowerCase() !== filters.gender?.toLowerCase()) {
+        if (parentObj.parentId) {
+          const grandParent = facets.categories.find((c) => c.id === parentObj.parentId);
+          if (grandParent) {
+            breadcrumbs.push({ label: grandParent.label.toUpperCase(), href: `/products?category=${grandParent.value}` });
+          }
+        }
+        breadcrumbs.push({ label: parentObj.label.toUpperCase(), href: `/products?category=${parentObj.value}` });
+      }
+    }
+    breadcrumbs.push({ label: (catObj?.label || filters.category).toUpperCase(), href: `/products?category=${filters.category}` });
   }
 
   const breadcrumbJsonLd = getBreadcrumbsSchema(breadcrumbs);
@@ -89,7 +113,12 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
       />
 
       {/* Main Luxury Catalog Container */}
-      <Container className="pt-8 sm:pt-14 pb-16 max-w-[1600px] mx-auto">
+      <Container className="pt-6 sm:pt-10 pb-16 max-w-[1600px] mx-auto">
+        {breadcrumbs.length > 1 && (
+          <div className="mb-4">
+            <Breadcrumb items={breadcrumbs} />
+          </div>
+        )}
         {/* Top Eyebrow, Title & Subtitle - Exact match to Lexido Editorial */}
         <div className="flex flex-col gap-1.5 sm:gap-2">
           <span className="text-[11px] font-bold tracking-[0.25em] text-neutral-500 uppercase font-mono">

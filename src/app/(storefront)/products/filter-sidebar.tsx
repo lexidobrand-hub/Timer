@@ -238,25 +238,53 @@ export function FilterSidebar({
               <span>All Categories</span>
               <span className="text-[10px] tabular-nums font-bold">({facets.totalProducts})</span>
             </button>
-            {facets.categories.map((cat) => {
-              const isSelected = activeCategory === cat.value.toLowerCase();
-              return (
-                <button
-                  key={cat.value}
-                  type="button"
-                  onClick={() => updateParam('category', isSelected ? null : cat.value)}
-                  className={cn(
-                    'flex items-center justify-between text-left text-xs font-semibold py-1.5 px-2 rounded-lg transition cursor-pointer',
-                    isSelected
-                      ? 'bg-slate-950 text-white font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900'
-                  )}
-                >
-                  <span className="truncate pr-1">{cat.label}</span>
-                  <span className="text-[10px] tabular-nums font-bold shrink-0">({cat.count})</span>
-                </button>
-              );
-            })}
+            {facets.categories
+              .filter((cat) => {
+                const hasParent = cat.parentId && facets.categories.some((p) => p.id === cat.parentId);
+                return !hasParent && cat.count > 0;
+              })
+              .map((rootCat) => {
+                const isRootSelected = activeCategory === rootCat.value.toLowerCase();
+                const childCats = facets.categories.filter(
+                  (c) => c.parentId === rootCat.id && c.count > 0
+                );
+                return (
+                  <div key={rootCat.value} className="flex flex-col gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => updateParam('category', isRootSelected ? null : rootCat.value)}
+                      className={cn(
+                        'flex items-center justify-between text-left text-xs font-semibold py-1.5 px-2 rounded-lg transition cursor-pointer',
+                        isRootSelected
+                          ? 'bg-slate-950 text-white font-bold'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-950'
+                      )}
+                    >
+                      <span className="truncate pr-1">{rootCat.label}</span>
+                      <span className="text-[10px] tabular-nums font-bold shrink-0">({rootCat.count})</span>
+                    </button>
+                    {childCats.map((sub) => {
+                      const isSubSelected = activeCategory === sub.value.toLowerCase();
+                      return (
+                        <button
+                          key={sub.value}
+                          type="button"
+                          onClick={() => updateParam('category', isSubSelected ? null : sub.value)}
+                          className={cn(
+                            'flex items-center justify-between text-left text-[11px] font-medium py-1 pl-5 pr-2 rounded-lg transition cursor-pointer',
+                            isSubSelected
+                              ? 'bg-slate-900 text-white font-bold'
+                              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900'
+                          )}
+                        >
+                          <span className="truncate pr-1">↳ {sub.label}</span>
+                          <span className="text-[10px] tabular-nums font-bold shrink-0">({sub.count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
           </div>
         </FilterAccordion>
       )}

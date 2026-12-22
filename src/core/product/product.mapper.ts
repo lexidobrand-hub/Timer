@@ -49,12 +49,23 @@ export class ProductMapper {
         ? (row as any).colors
         : attributes?.filter((a) => a.name?.toLowerCase() === 'color')?.map((a) => a.value) || [];
 
+    const basePrice = parseFloat(product.price);
+    const rawVariants: any[] = (row as any).variants || [];
+    const firstCompareVariant = rawVariants.find(
+      (v) => v.compareAtPrice && Number(v.compareAtPrice) > (v.price ? Number(v.price) : basePrice)
+    );
+    const resolvedCompareAtPrice = product.compareAtPrice
+      ? parseFloat(product.compareAtPrice)
+      : firstCompareVariant?.compareAtPrice
+      ? Number(firstCompareVariant.compareAtPrice)
+      : null;
+
     return {
       id: product.id,
       name: product.name,
       slug: product.slug,
-      price: parseFloat(product.price),
-      compareAtPrice: product.compareAtPrice ? parseFloat(product.compareAtPrice) : null,
+      price: basePrice,
+      compareAtPrice: resolvedCompareAtPrice && resolvedCompareAtPrice > basePrice ? resolvedCompareAtPrice : null,
       status: product.status,
       quantity,
       imageUrl: primaryImg,

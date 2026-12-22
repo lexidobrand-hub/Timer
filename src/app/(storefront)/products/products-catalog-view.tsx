@@ -117,34 +117,41 @@ export function ProductsCatalogView({
     router.push(`/products?${params.toString()}`);
   };
 
-  // Pre-filter category tabs: exclude gender tokens if already on a gender page
-  const categoryTabs = React.useMemo(() => {
-    const defaultCategories = [
-      { label: 'T-Shirts', value: 't-shirts' },
-      { label: 'Hoodies', value: 'hoodies' },
-      { label: 'Denim', value: 'denim' },
-      { label: 'Outerwear', value: 'outerwear' },
-      { label: 'Accessories', value: 'accessories' },
-    ];
+  // Build proper Category Hierarchy: Top-Level Tabs (Tier 1) + Dynamic Subcategory Pill Row (Tier 2)
+  const { topLevelTabs, activeParentTab, subCategoryTabs } = React.useMemo(() => {
+    const allCats = facets.categories || [];
+    const catById = new Map(allCats.map((c) => [c.id, c]));
 
-    if (!facets.categories || facets.categories.length === 0) {
-      return defaultCategories;
-    }
-
-    const filtered = facets.categories.filter((c) => {
+    // Exclude pure gender tokens if already scoped by gender param, unless they have child subcategories
+    const roots = allCats.filter((c) => {
+      if (c.parentId && catById.has(c.parentId)) return false;
       const v = c.value.toLowerCase();
-      return v !== 'men' && v !== 'women' && v !== 'kids';
+      if (activeGender && (v === 'men' || v === 'women' || v === 'kids')) return false;
+      return c.count > 0 || allCats.some((child) => child.parentId === c.id && child.count > 0);
     });
 
-    return filtered.length > 0 ? filtered : defaultCategories;
-  }, [facets.categories]);
+    const activeCatObj = activeCategory
+      ? allCats.find((c) => c.value.toLowerCase() === activeCategory)
+      : undefined;
 
-  // Is "All" tab active? (Active when no subcategory is selected, or category is 'men'/'women')
-  const isAllActive =
-    !activeCategory ||
-    (activeCategory === 'men' && activeGender === 'men') ||
-    activeCategory === 'men' ||
-    activeCategory === 'all';
+    // Resolve the root parent of the currently active category
+    let resolvedParent = activeCatObj;
+    while (resolvedParent?.parentId && catById.has(resolvedParent.parentId)) {
+      resolvedParent = catById.get(resolvedParent.parentId);
+    }
+
+    const children = resolvedParent?.id
+      ? allCats.filter((c) => c.parentId === resolvedParent!.id && c.count > 0)
+      : [];
+
+    return {
+      topLevelTabs: roots,
+      activeParentTab: resolvedParent,
+      subCategoryTabs: children,
+    };
+  }, [facets.categories, activeCategory, activeGender]);
+
+  const isAllActive = !activeCategory || activeCategory === 'all';
 
   // Mobile Slide-Over Drawer Portal
   const mobileDrawer =
@@ -192,9 +199,12 @@ export function ProductsCatalogView({
             All
           </button>
 
-          {/* Subcategory Tabs */}
-          {categoryTabs.map((tab) => {
-            const isActive = !isAllActive && activeCategory === tab.value.toLowerCase();
+          {/* Top-Level Category Tabs */}
+          {topLevelTabs.map((tab) => {
+            const isActive =
+              !isAllActive &&
+              (activeCategory === tab.value.toLowerCase() ||
+                activeParentTab?.value.toLowerCase() === tab.value.toLowerCase());
             return (
               <button
                 key={tab.value}
@@ -264,6 +274,42 @@ export function ProductsCatalogView({
           </button>
         </div>
       </div>
+
+      {/* 1.5 Secondary Hierarchy Subcategory Pills when a Parent Category has Subcategories */}
+      {subCategoryTabs.length > 0 && activeParentTab && (
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-3 border-b border-neutral-100 dark:border-neutral-900">
+          <button
+            type="button"
+            onClick={() => handleCategoryTabSelect(activeParentTab.value)}
+            className={cn(
+              'px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap',
+              activeCategory === activeParentTab.value.toLowerCase()
+                ? 'bg-neutral-950 text-white border-neutral-950 dark:bg-white dark:text-black dark:border-white'
+                : 'bg-transparent text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800 hover:border-neutral-900 dark:hover:border-neutral-300'
+            )}
+          >
+            All {activeParentTab.label}
+          </button>
+          {subCategoryTabs.map((sub) => {
+            const isSubActive = activeCategory === sub.value.toLowerCase();
+            return (
+              <button
+                key={sub.value}
+                type="button"
+                onClick={() => handleCategoryTabSelect(sub.value)}
+                className={cn(
+                  'px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap',
+                  isSubActive
+                    ? 'bg-neutral-950 text-white border-neutral-950 dark:bg-white dark:text-black dark:border-white'
+                    : 'bg-transparent text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800 hover:border-neutral-900 dark:hover:border-neutral-300'
+                )}
+              >
+                {sub.label} ({sub.count})
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* 2. Pieces Count & Active Filters Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 sm:py-4">

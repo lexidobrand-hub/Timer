@@ -6,8 +6,9 @@ import AddToCartButton from '../add-to-cart-button';
 import WishlistButton from '../wishlist-button';
 import { cn } from '@/core/utils/cn';
 import { useCart } from '@/components/commerce/cart-context';
+import { useWishlist } from '@/components/commerce/wishlist-context';
 import { toast } from 'sonner';
-import { toggleWishlistAction } from '@/app/actions/wishlist';
+import { showAddedToCartToast } from '@/core/cart/cart-toast';
 
 export interface ProductCardActionsProps {
   onAddToCart?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -51,38 +52,24 @@ export function ProductCardActions({
       quantity: 1,
       stockLimit: product.quantity ?? 10,
     });
-    toast.success(`Added ${product.name} to cart!`, { id: `cart-${product.id}` });
+    showAddedToCartToast(product.id, product.name);
   };
 
-  const [toggled, setToggled] = React.useState(isFavorited);
-  const [isToggling, setIsToggling] = React.useState(false);
+  const wishlistCtx = useWishlist();
+  const [localToggled, setLocalToggled] = React.useState(isFavorited);
+  const toggled = wishlistCtx ? wishlistCtx.isWishlisted(product.id) : localToggled;
 
-  const handleWishlist = async (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleWishlist = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (onWishlistToggle) {
       onWishlistToggle(e);
       return;
     }
     e.preventDefault();
-    setIsToggling(true);
-    try {
-      const result = await toggleWishlistAction(product.id);
-      if (result.success) {
-        setToggled(!!result.isSaved);
-        toast.success(result.isSaved ? 'Added to wishlist!' : 'Removed from wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      } else {
-        toast.error(result.error ?? 'Failed to update wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      }
-    } catch {
-      toast.error('Could not update wishlist.', {
-        id: `wishlist-${product.id}`,
-      });
-    } finally {
-      setIsToggling(false);
+    if (wishlistCtx) {
+      wishlistCtx.toggleWishlist(product.id);
+      return;
     }
+    setLocalToggled((prev) => !prev);
   };
 
   return (
@@ -95,7 +82,7 @@ export function ProductCardActions({
       />
       <WishlistButton
         isFavorited={toggled}
-        isLoading={isToggling || isTogglingWishlist}
+        isLoading={isTogglingWishlist}
         onClick={handleWishlist}
         className="rounded-xl"
       />

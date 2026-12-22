@@ -69,7 +69,13 @@ export class ProductRepository {
           )`,
           sql`exists (
             select 1 from ${categories} as parent_cat
-            where parent_cat.id = ${categories.parentId} and (lower(parent_cat.slug) = ${catLower} or lower(parent_cat.name) = ${catLower})
+            left join ${categories} as grandparent_cat on grandparent_cat.id = parent_cat.parent_id
+            where parent_cat.id = ${categories.parentId} and (
+              lower(parent_cat.slug) = ${catLower} or
+              lower(parent_cat.name) = ${catLower} or
+              lower(grandparent_cat.slug) = ${catLower} or
+              lower(grandparent_cat.name) = ${catLower}
+            )
           )`,
           sql`exists (
             select 1 from ${productAudiences}
@@ -674,15 +680,17 @@ export class ProductRepository {
       eq(products.status, 'active')
     );
 
-    // 1. Categories with counts
+    // 1. Categories with counts & hierarchy parentId
     const categoryQuery = db
       .select({
+        id: categories.id,
         name: categories.name,
         slug: categories.slug,
+        parentId: categories.parentId,
         count: sql<number>`cast(count(distinct ${products.id}) as integer)`,
       })
       .from(categories)
-      .innerJoin(
+      .leftJoin(
         products,
         and(
           or(
@@ -696,7 +704,7 @@ export class ProductRepository {
         )
       )
       .where(and(sql`${categories.deletedAt} IS NULL`, eq(categories.isActive, true)))
-      .groupBy(categories.id, categories.name, categories.slug)
+      .groupBy(categories.id, categories.name, categories.slug, categories.parentId)
       .orderBy(desc(sql`count(distinct ${products.id})`), asc(categories.name));
 
     // 2. Brands with counts
@@ -816,7 +824,13 @@ export class ProductRepository {
     };
 
     return {
-      categories: categoryRows.map((r) => ({ label: r.name, value: r.slug, count: r.count })),
+      categories: categoryRows.map((r) => ({
+        id: r.id,
+        label: r.name,
+        value: r.slug,
+        count: r.count,
+        parentId: r.parentId,
+      })),
       brands: brandRows.map((r) => ({ label: r.name, value: r.slug, count: r.count })),
       genders: genderRows.map((r) => ({ label: formatGenderLabel(r.gender), value: r.gender, count: r.count })),
       collections: collectionRows.map((r) => ({ label: r.name, value: r.slug, count: r.count })),

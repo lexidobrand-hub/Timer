@@ -9,14 +9,7 @@ export class WishlistService {
    * Returns true if added, false if removed.
    */
   async toggleItem(profileId: string, productId: string): Promise<boolean> {
-    const isSaved = await wishlistRepository.exists(profileId, productId);
-    if (isSaved) {
-      await wishlistRepository.remove(profileId, productId);
-      return false; // Removed
-    } else {
-      await wishlistRepository.add(profileId, productId);
-      return true; // Added
-    }
+    return await wishlistRepository.toggle(profileId, productId);
   }
 
   /**

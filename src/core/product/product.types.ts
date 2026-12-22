@@ -1,9 +1,11 @@
 export type ProductSort = 'price-asc' | 'price-desc' | 'latest' | 'rating-desc' | 'popular';
 
 export interface FacetOption {
+  id?: string;
   label: string;
   value: string;
   count: number;
+  parentId?: string | null;
 }
 
 export interface FilterFacets {

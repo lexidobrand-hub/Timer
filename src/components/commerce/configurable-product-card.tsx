@@ -9,11 +9,12 @@ import { Heart, ShoppingCart, Star, Eye } from 'lucide-react';
 import { normalizeProduct, UnifiedProduct } from './product-adapter';
 import { formatPrice } from '@/core/pricing/format-price';
 import { useCart } from '@/components/commerce/cart-context';
-import { toggleWishlistAction } from '@/app/actions/wishlist';
+import { useWishlist } from '@/components/commerce/wishlist-context';
 import { QuickViewModal } from './quick-view-modal';
 import { QuickAddModal } from './quick-add-modal';
 import { NoImageFallback } from '@/components/commerce/no-image-fallback';
 import { toast } from 'sonner';
+import { showAddedToCartToast } from '@/core/cart/cart-toast';
 
 export type ProductData = any;
 
@@ -89,8 +90,10 @@ export function ConfigurableProductCard({
 }: ConfigurableProductCardProps) {
   const product: UnifiedProduct = normalizeProduct(rawProduct);
   const { addItem } = useCart();
+  const wishlistCtx = useWishlist();
   const [isHovered, setIsHovered] = useState(false);
-  const [isWishlisted, setIsWishlisted] = useState(isWishlistedInitial);
+  const [localWishlisted, setLocalWishlisted] = useState(isWishlistedInitial);
+  const isWishlisted = wishlistCtx ? wishlistCtx.isWishlisted(product.id) : localWishlisted;
   const [isTogglingWishlist, setIsTogglingWishlist] = useState(false);
   const [isQuickViewOpen, setIsQuickViewOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
@@ -117,29 +120,14 @@ export function ConfigurableProductCard({
 
   const brandName = product.brand || 'ATELIER BOMBAY';
 
-  const handleWishlistToggle = async (e: React.MouseEvent) => {
+  const handleWishlistToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setIsTogglingWishlist(true);
-    try {
-      const res = await toggleWishlistAction(product.id);
-      if (res.success) {
-        setIsWishlisted(!!res.isSaved);
-        toast.success(res.isSaved ? 'Added to wishlist!' : 'Removed from wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      } else {
-        toast.error(res.error || 'Failed to update wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      }
-    } catch {
-      toast.error('Could not update wishlist.', {
-        id: `wishlist-${product.id}`,
-      });
-    } finally {
-      setIsTogglingWishlist(false);
+    if (wishlistCtx) {
+      wishlistCtx.toggleWishlist(product.id);
+      return;
     }
+    setLocalWishlisted((prev) => !prev);
   };
 
   const handleQuickAdd = (e: React.MouseEvent) => {
@@ -174,9 +162,7 @@ export function ConfigurableProductCard({
       quantity: 1,
       stockLimit: product.quantity ?? 10,
     });
-    toast.success(`Added ${product.name} to cart!`, {
-      id: `cart-${product.id}`,
-    });
+    showAddedToCartToast(product.id, product.name);
     setIsAddingToCart(false);
   };
 
@@ -308,9 +294,16 @@ export function ConfigurableProductCard({
               </span>
             )}
             {config.showCompareAtPrice && product.compareAtPrice && product.compareAtPrice > product.price ? (
-              <span className="text-[11px] sm:text-[11.5px] text-neutral-500 dark:text-neutral-400 line-through font-normal shrink-0 text-right">
-                {formatPrice(product.compareAtPrice)}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0 text-right">
+                <span className="text-[11px] sm:text-[11.5px] text-neutral-500 dark:text-neutral-400 line-through font-normal">
+                  {formatPrice(product.compareAtPrice)}
+                </span>
+                {discountPercent && discountPercent > 0 && (
+                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-tight">
+                    -{discountPercent}%
+                  </span>
+                )}
+              </div>
             ) : null}
           </div>
 

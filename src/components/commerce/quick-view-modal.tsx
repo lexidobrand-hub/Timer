@@ -15,12 +15,13 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatPrice } from '@/core/pricing/format-price';
 import { useCart } from '@/components/commerce/cart-context';
-import { toggleWishlistAction } from '@/app/actions/wishlist';
+import { useWishlist } from '@/components/commerce/wishlist-context';
 import { findSelectedVariant, isOptionCombinationAvailable } from '@/core/product/variant';
 import { type StorefrontVariant } from '@/core/product/product.types';
 import { type UnifiedProduct, type UnifiedProductOption } from './product-adapter';
 import { getProductVariantsAction } from '@/app/actions/product-variants';
 import { toast } from 'sonner';
+import { showAddedToCartToast } from '@/core/cart/cart-toast';
 
 export type QuickViewProduct = UnifiedProduct;
 
@@ -32,12 +33,14 @@ interface QuickViewModalProps {
 
 export function QuickViewModal({ product, isOpen, onClose }: QuickViewModalProps) {
   const { addItem } = useCart();
+  const wishlistCtx = useWishlist();
   const [selectedImageIndex, setSelectedImageIndex] = React.useState(0);
   const [variants, setVariants] = React.useState<StorefrontVariant[]>([]);
   const [options, setOptions] = React.useState<UnifiedProductOption[]>([]);
   const [selectedOptions, setSelectedOptions] = React.useState<Record<string, string>>({});
   const [quantity, setQuantity] = React.useState(1);
-  const [isWishlisted, setIsWishlisted] = React.useState(false);
+  const [localWishlisted, setLocalWishlisted] = React.useState(false);
+  const isWishlisted = wishlistCtx && product ? wishlistCtx.isWishlisted(product.id) : localWishlisted;
   const [isAdding, setIsAdding] = React.useState(false);
   const [isTogglingWishlist, setIsTogglingWishlist] = React.useState(false);
   const [isLoadingVariants, setIsLoadingVariants] = React.useState(false);
@@ -155,35 +158,18 @@ export function QuickViewModal({ product, isOpen, onClose }: QuickViewModalProps
     });
 
     const optionsLabel = Object.values(selectedOptions).join(' · ');
-    toast.success(`Added ${product.name}${optionsLabel ? ` (${optionsLabel})` : ''} to bag!`, {
-      id: `cart-${product.id}`,
-    });
+    showAddedToCartToast(product.id, product.name, optionsLabel);
 
     setIsAdding(false);
     onClose();
   };
 
-  const handleWishlistToggle = async () => {
-    setIsTogglingWishlist(true);
-    try {
-      const res = await toggleWishlistAction(product.id);
-      if (res.success) {
-        setIsWishlisted(!!res.isSaved);
-        toast.success(res.isSaved ? 'Added to wishlist!' : 'Removed from wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      } else {
-        toast.error(res.error || 'Failed to update wishlist.', {
-          id: `wishlist-${product.id}`,
-        });
-      }
-    } catch {
-      toast.error('Could not update wishlist.', {
-        id: `wishlist-${product.id}`,
-      });
-    } finally {
-      setIsTogglingWishlist(false);
+  const handleWishlistToggle = () => {
+    if (wishlistCtx) {
+      wishlistCtx.toggleWishlist(product.id);
+      return;
     }
+    setLocalWishlisted((prev) => !prev);
   };
 
   return (
