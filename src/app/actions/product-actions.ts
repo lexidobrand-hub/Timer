@@ -452,7 +452,8 @@ export async function updateProductAction(
       return { success: false, error: 'Price must be a positive number.' };
     }
 
-    const compareAtVal = compareAtPrice ? parseFloat(compareAtPrice) : null;
+    const compareAtVal =
+      compareAtPrice && compareAtPrice.trim() !== '' ? parseFloat(compareAtPrice) : null;
 
     await db.transaction(async (tx) => {
       await tx
@@ -461,7 +462,10 @@ export async function updateProductAction(
           name,
           description: description || null,
           price: priceVal.toFixed(2),
-          compareAtPrice: compareAtVal ? compareAtVal.toFixed(2) : null,
+          compareAtPrice:
+            compareAtVal !== null && !isNaN(compareAtVal) && compareAtVal > 0
+              ? compareAtVal.toFixed(2)
+              : null,
           costPrice:
             costPrice !== undefined
               ? costPrice && !isNaN(parseFloat(costPrice))
@@ -831,84 +835,97 @@ export async function syncVariantsAction(
  */
 export async function getProductForEditAction(productId: string) {
   try {
-    await enforceAdminAuthorization();
-
-    const [product] = await db
-      .select()
-      .from(products)
-      .where(eq(products.id, productId))
-      .limit(1);
+    // Batch 1: Run auth check + all 4 product-scoped queries in parallel (eliminates 5+ sequential roundtrips)
+    const [
+      ,
+      [product],
+      images,
+      prodAttrRows,
+      dbVariants,
+    ] = await Promise.all([
+      enforceAdminAuthorization(),
+      db.select().from(products).where(eq(products.id, productId)).limit(1),
+      db
+        .select()
+        .from(productImages)
+        .where(eq(productImages.productId, productId))
+        .orderBy(productImages.sortOrder),
+      db
+        .select({
+          attributeId: productAttributes.attributeId,
+          attributeValueId: productAttributeValues.attributeValueId,
+        })
+        .from(productAttributes)
+        .leftJoin(
+          productAttributeValues,
+          eq(productAttributeValues.productAttributeId, productAttributes.id)
+        )
+        .where(eq(productAttributes.productId, productId)),
+      db
+        .select({
+          id: productVariants.id,
+          productId: productVariants.productId,
+          sku: productVariants.sku,
+          barcode: productVariants.barcode,
+          price: productVariants.price,
+          compareAtPrice: productVariants.compareAtPrice,
+          costPrice: productVariants.costPrice,
+          weight: productVariants.weight,
+          status: productVariants.status,
+          imageUrl: productVariants.imageUrl,
+          trackInventory: productVariants.trackInventory,
+          stock: sql<number>`cast(coalesce(${inventory.quantity}, ${productVariants.stock}) as integer)`,
+          createdAt: productVariants.createdAt,
+        })
+        .from(productVariants)
+        .leftJoin(inventory, eq(productVariants.id, inventory.variantId))
+        .where(eq(productVariants.productId, productId)),
+    ]);
 
     if (!product) {
       return { success: false, error: 'Product not found.' };
     }
 
-    const images = await db
-      .select()
-      .from(productImages)
-      .where(eq(productImages.productId, productId))
-      .orderBy(productImages.sortOrder);
+    // Group attribute values in-memory (0ms)
+    const attrValueMap = new Map<string, string[]>();
+    for (const row of prodAttrRows) {
+      if (!attrValueMap.has(row.attributeId)) {
+        attrValueMap.set(row.attributeId, []);
+      }
+      if (row.attributeValueId) {
+        attrValueMap.get(row.attributeId)!.push(row.attributeValueId);
+      }
+    }
+    const selectedValues = Array.from(attrValueMap.entries()).map(([attributeId, valueIds]) => ({
+      attributeId,
+      valueIds,
+    }));
 
-    // Mapped product attributes
-    const prodAttributes = await db
-      .select({
-        id: productAttributes.id,
-        attributeId: productAttributes.attributeId,
-      })
-      .from(productAttributes)
-      .where(eq(productAttributes.productId, productId));
+    // Batch 2: Single bulk query for all variant attribute values (eliminates N+1 per-variant queries)
+    const varIds = dbVariants.map((v) => v.id);
+    const allVarAttrVals =
+      varIds.length > 0
+        ? await db
+            .select({
+              variantId: variantAttributeValues.variantId,
+              attributeValueId: variantAttributeValues.attributeValueId,
+            })
+            .from(variantAttributeValues)
+            .where(inArray(variantAttributeValues.variantId, varIds))
+        : [];
 
-    const selectedValues: { attributeId: string; valueIds: string[] }[] = [];
-    for (const pa of prodAttributes) {
-      const vals = await db
-        .select({
-          attributeValueId: productAttributeValues.attributeValueId,
-        })
-        .from(productAttributeValues)
-        .where(eq(productAttributeValues.productAttributeId, pa.id));
-
-      selectedValues.push({
-        attributeId: pa.attributeId,
-        valueIds: vals.map((v) => v.attributeValueId),
-      });
+    const varValMap = new Map<string, string[]>();
+    for (const vav of allVarAttrVals) {
+      if (!varValMap.has(vav.variantId)) {
+        varValMap.set(vav.variantId, []);
+      }
+      varValMap.get(vav.variantId)!.push(vav.attributeValueId);
     }
 
-    // Fetch product variants with their options mapping & resolved live inventory quantity
-    const dbVariants = await db
-      .select({
-        id: productVariants.id,
-        productId: productVariants.productId,
-        sku: productVariants.sku,
-        barcode: productVariants.barcode,
-        price: productVariants.price,
-        compareAtPrice: productVariants.compareAtPrice,
-        costPrice: productVariants.costPrice,
-        weight: productVariants.weight,
-        status: productVariants.status,
-        imageUrl: productVariants.imageUrl,
-        trackInventory: productVariants.trackInventory,
-        stock: sql<number>`cast(coalesce(${inventory.quantity}, ${productVariants.stock}) as integer)`,
-        createdAt: productVariants.createdAt,
-      })
-      .from(productVariants)
-      .leftJoin(inventory, eq(productVariants.id, inventory.variantId))
-      .where(eq(productVariants.productId, productId));
-
-    const variants = await Promise.all(
-      dbVariants.map(async (v) => {
-        const mappedVals = await db
-          .select({
-            attributeValueId: variantAttributeValues.attributeValueId,
-          })
-          .from(variantAttributeValues)
-          .where(eq(variantAttributeValues.variantId, v.id));
-
-        return {
-          ...v,
-          attributeValueIds: mappedVals.map((mv) => mv.attributeValueId),
-        };
-      })
-    );
+    const variants = dbVariants.map((v) => ({
+      ...v,
+      attributeValueIds: varValMap.get(v.id) || [],
+    }));
 
     const primaryImgUrl = images.find((i) => i.isPrimary)?.url || images[0]?.url || '';
     const galleryUrls = images
@@ -930,7 +947,7 @@ export async function getProductForEditAction(productId: string) {
             isPrimary: i.isPrimary,
           })),
         },
-        selectedAttributeIds: prodAttributes.map((pa) => pa.attributeId),
+        selectedAttributeIds: Array.from(attrValueMap.keys()),
         selectedValues,
         variants,
       },

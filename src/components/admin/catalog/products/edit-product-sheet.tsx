@@ -137,6 +137,7 @@ export function EditProductSheet({
   const [barcode, setBarcode] = React.useState('');
   const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = React.useState(false);
   const [price, setPrice] = React.useState('');
+  const [compareAtPrice, setCompareAtPrice] = React.useState('');
   const [costPrice, setCostPrice] = React.useState('');
   const [description, setDescription] = React.useState('');
   const [imageUrl, setImageUrl] = React.useState('');
@@ -169,14 +170,16 @@ export function EditProductSheet({
     if (!isOpen) return;
 
     startTransition(async () => {
-      // 1. Fetch Global Attributes
-      const attrRes = await getGlobalAttributesAction();
+      // Fetch Global Attributes & Product Config in parallel (eliminates client waterfall)
+      const [attrRes, prodRes] = await Promise.all([
+        getGlobalAttributesAction(),
+        getProductForEditAction(productId),
+      ]);
+
       if (attrRes.success && attrRes.data) {
         setGlobalAttributes(attrRes.data);
       }
 
-      // 2. Fetch Product Config
-      const prodRes = await getProductForEditAction(productId);
       if (prodRes.success && prodRes.data) {
         const { product, selectedAttributeIds: selAttrIds, selectedValues: selVals, variants } = prodRes.data;
 
@@ -184,6 +187,7 @@ export function EditProductSheet({
         setSku(product.sku || '');
         setBarcode((product as any).barcode || '');
         setPrice(parseFloat(product.price).toString());
+        setCompareAtPrice(product.compareAtPrice ? parseFloat(product.compareAtPrice).toString() : '');
         setCostPrice(product.costPrice ? parseFloat(product.costPrice).toString() : '');
         setDescription(product.description || '');
         setImageUrl(product.imageUrl || '');
@@ -243,6 +247,7 @@ export function EditProductSheet({
         name,
         description,
         price,
+        compareAtPrice: compareAtPrice || null,
         costPrice: costPrice || null,
         sku,
         barcode: barcode || null,
@@ -336,127 +341,189 @@ export function EditProductSheet({
         </div>
 
         {/* Form Body - Scrollable */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/40">
           {activeTab === 'basic' && (
-            <div className="flex flex-col gap-5 max-w-2xl">
-              <FormField label="Product Name">
-                <Input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Silk Evening Dress"
-                  required
-                  disabled={isPending}
-                  className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-medium"
-                />
-              </FormField>
+            <div className="flex flex-col gap-5 max-w-3xl mx-auto">
+              {/* Section 1: General Information */}
+              <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
+                <div className="border-b border-slate-100 pb-2.5">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 font-heading">
+                    General Information
+                  </h4>
+                </div>
 
-              <FormField label="Description">
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Premium silk tailored silhouette..."
-                  rows={4}
-                  disabled={isPending}
-                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm text-slate-900 focus:border-slate-950 focus:bg-white outline-none font-medium resize-none"
-                />
-              </FormField>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <FormField label="Selling Price (₹)">
-                  <div className="relative">
-                    <IndianRupee className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value)}
-                      placeholder="299.99"
-                      required
-                      disabled={isPending}
-                      className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-semibold pl-8"
-                    />
-                  </div>
-                </FormField>
-
-                <FormField label="Cost Price (₹)">
-                  <div className="relative">
-                    <IndianRupee className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={costPrice}
-                      onChange={(e) => setCostPrice(e.target.value)}
-                      placeholder="150.00"
-                      disabled={isPending}
-                      className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-semibold pl-8"
-                    />
-                  </div>
-                </FormField>
-
-                <FormField label="Base SKU">
+                <FormField label="Product Name">
                   <Input
                     type="text"
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                    placeholder="SLK-EVN-001"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Silk Evening Dress"
                     required
                     disabled={isPending}
                     className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-medium"
                   />
                 </FormField>
 
-                <FormField label="Barcode (EAN / UPC / Custom)">
-                  <div className="flex gap-2">
-                    <Input
-                      type="text"
-                      value={barcode}
-                      onChange={(e) => setBarcode(e.target.value)}
-                      placeholder="e.g. 8901234567890"
-                      disabled={isPending}
-                      className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-medium font-mono flex-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setIsBarcodeScannerOpen(true)}
-                      className="h-10 px-3 text-[11px] font-bold text-slate-800 hover:text-slate-950 uppercase rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 cursor-pointer flex items-center gap-1.5 shrink-0"
-                      title="Scan packaging barcode with camera"
-                    >
-                      <Barcode className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Scan</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const randomDigits = Math.floor(100000000 + Math.random() * 900000000).toString();
-                        const gen = `890${randomDigits}`;
-                        setBarcode(gen);
-                        toast.success(`Generated barcode: ${gen}`);
-                      }}
-                      className="h-10 px-3 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 uppercase rounded bg-indigo-50 border border-indigo-200 cursor-pointer shrink-0"
-                    >
-                      Auto
-                    </button>
-                  </div>
+                <FormField label="Description">
+                  <textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Premium silk tailored silhouette..."
+                    rows={4}
+                    disabled={isPending}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 focus:border-slate-950 focus:bg-white outline-none font-medium resize-y"
+                  />
                 </FormField>
               </div>
 
-              {/* Profit & Margin Preview */}
-              {Number(price) > 0 && Number(costPrice) > 0 && (
-                <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-3.5 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-emerald-950">Unit Margin:</span>
-                    <span className="text-emerald-800 font-medium">
-                      Profit ₹{(Number(price) - Number(costPrice)).toFixed(2)} per item
-                    </span>
-                  </div>
-                  <span className="font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px]">
-                    {(((Number(price) - Number(costPrice)) / Number(price)) * 100).toFixed(1)}% margin
-                  </span>
+              {/* Section 2: Pricing & Margin */}
+              <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
+                <div className="border-b border-slate-100 pb-2.5">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 font-heading">
+                    Pricing &amp; Margin
+                  </h4>
                 </div>
-              )}
 
-              <div className="pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <FormField label="Selling Price (₹)">
+                    <div className="relative">
+                      <IndianRupee className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={price}
+                        onChange={(e) => setPrice(e.target.value)}
+                        placeholder="299.99"
+                        required
+                        disabled={isPending}
+                        className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-semibold pl-8"
+                      />
+                    </div>
+                  </FormField>
+
+                  <FormField label="Compare-at Price / MRP (₹)">
+                    <div className="relative">
+                      <IndianRupee className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={compareAtPrice}
+                        onChange={(e) => setCompareAtPrice(e.target.value)}
+                        placeholder="399.99"
+                        disabled={isPending}
+                        className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-semibold pl-8"
+                      />
+                    </div>
+                  </FormField>
+
+                  <FormField label="Cost Price (₹)">
+                    <div className="relative">
+                      <IndianRupee className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={costPrice}
+                        onChange={(e) => setCostPrice(e.target.value)}
+                        placeholder="150.00"
+                        disabled={isPending}
+                        className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-semibold pl-8"
+                      />
+                    </div>
+                  </FormField>
+                </div>
+
+                {/* Live Margin & Discount Badges */}
+                {((Number(price) > 0 && Number(costPrice) > 0) ||
+                  (Number(compareAtPrice) > Number(price) && Number(price) > 0)) && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50/80 border border-emerald-200 rounded-lg p-3 text-xs">
+                    {Number(price) > 0 && Number(costPrice) > 0 ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-emerald-950">Unit Margin:</span>
+                        <span className="text-emerald-800 font-medium">
+                          ₹{(Number(price) - Number(costPrice)).toFixed(2)} profit/item
+                        </span>
+                        <span className="font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px]">
+                          {(((Number(price) - Number(costPrice)) / Number(price)) * 100).toFixed(1)}% margin
+                        </span>
+                      </div>
+                    ) : (
+                      <div />
+                    )}
+
+                    {Number(compareAtPrice) > Number(price) && Number(price) > 0 && (
+                      <span className="font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] w-fit">
+                        Customer saves{' '}
+                        {Math.round(
+                          ((Number(compareAtPrice) - Number(price)) / Number(compareAtPrice)) * 100
+                        )}
+                        % (₹{(Number(compareAtPrice) - Number(price)).toFixed(0)})
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Section 3: Identifiers & Barcode */}
+              <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
+                <div className="border-b border-slate-100 pb-2.5">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 font-heading">
+                    SKU &amp; Barcode Identification
+                  </h4>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField label="Base SKU">
+                    <Input
+                      type="text"
+                      value={sku}
+                      onChange={(e) => setSku(e.target.value)}
+                      placeholder="SLK-EVN-001"
+                      required
+                      disabled={isPending}
+                      className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-medium font-mono"
+                    />
+                  </FormField>
+
+                  <FormField label="Barcode (EAN / UPC / Custom)">
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                      <Input
+                        type="text"
+                        value={barcode}
+                        onChange={(e) => setBarcode(e.target.value)}
+                        placeholder="e.g. 8901234567890"
+                        disabled={isPending}
+                        className="bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-950 focus:bg-white h-10 text-sm font-medium font-mono min-w-0 flex-1"
+                      />
+                      <div className="flex gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setIsBarcodeScannerOpen(true)}
+                          className="h-10 px-3 text-[11px] font-bold text-slate-800 hover:text-slate-950 uppercase rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 cursor-pointer flex items-center gap-1.5"
+                          title="Scan packaging barcode with camera"
+                        >
+                          <Barcode className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Scan</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const randomDigits = Math.floor(100000000 + Math.random() * 900000000).toString();
+                            const gen = `890${randomDigits}`;
+                            setBarcode(gen);
+                            toast.success(`Generated barcode: ${gen}`);
+                          }}
+                          className="h-10 px-3 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 uppercase rounded bg-indigo-50 border border-indigo-200 cursor-pointer"
+                        >
+                          Auto
+                        </button>
+                      </div>
+                    </div>
+                  </FormField>
+                </div>
+              </div>
+
+              {/* Section 4: Media & Gallery */}
+              <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs">
                 <ProductGalleryManager
                   primaryImage={imageUrl}
                   onPrimaryImageChange={setImageUrl}
